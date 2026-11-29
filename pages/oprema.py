@@ -524,6 +524,7 @@ try:
                 vrednost = ins.get(kljuc)
                 if vrednost and str(vrednost).strip() not in ['None', '', 'nan']:
                     cols_tech[i].success(f"**{naslov}:**\n\n{vrednost}")
+            col_d1, col_d2 = st.columns(2)
             with col_d1:
                 putanja = ins.get('putanja_folder')
                 if putanja and str(putanja) != 'None':
