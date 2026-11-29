@@ -110,6 +110,17 @@ def apply_styling(df_st):
         subset=['vazi_do']
     )
 
+def bez_kvacica(tekst):
+    if tekst is None:
+        return "N/P"
+    s = str(tekst).strip()
+    if s in ["", "None", "nan", "NaT"]:
+        return "N/P"
+    zamene = {"č": "c", "ć": "c", "ž": "z", "š": "s", "đ": "dj", "Č": "C", "Ć": "C", "Ž": "Z", "Š": "S", "Đ": "Dj"}
+    for k, v in zamene.items():
+        s = s.replace(k, v)
+    return s
+
 def postavi_vrednost_pored(ws, trazeni_tekst, vrednost, pomak_kolona=1, pomak_red=0):
     val = str(vrednost).strip() if vrednost is not None and str(vrednost).strip() not in ["", "None", "nan", "NaT"] else "N/P"
     for r in range(1, ws.max_row + 1):
@@ -118,7 +129,6 @@ def postavi_vrednost_pored(ws, trazeni_tekst, vrednost, pomak_kolona=1, pomak_re
             if trazeni_tekst.lower() in celija_tekst.lower():
                 ciljni_red = r + pomak_red
                 ciljna_kol = c + pomak_kolona
-                # Ako je ciljna ćelija deo spojenog (Merged) opsega, nađi njenu gornju levu ćeliju
                 for opseg in ws.merged_cells.ranges:
                     if (opseg.min_row <= ciljni_red <= opseg.max_row) and (opseg.min_col <= ciljna_kol <= opseg.max_col):
                         ciljni_red, ciljna_kol = opseg.min_row, opseg.min_col
@@ -139,31 +149,32 @@ def kopiraj_stil_reda(ws, izvor_red, ciljni_red, max_kol=7):
             cilj.number_format = izvor.number_format
 
 def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
-    wb = openpyxl.load_workbook("karton_sablon.xlsx")
+    putanja_sablon = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "karton_sablon.xlsx")
+    if not os.path.exists(putanja_sablon):
+        putanja_sablon = "karton_sablon.xlsx"
+    wb = openpyxl.load_workbook(putanja_sablon)
     ws = wb.active
 
-    # 1. Zaglavlje i osnovni podaci
     postavi_vrednost_pored(ws, "Interni / Inventarski broj", ins.get("inventarni_broj"), pomak_kolona=0, pomak_red=1)
     postavi_vrednost_pored(ws, "Naziv opreme:", ins.get("vrsta_opreme"), pomak_kolona=2)
     postavi_vrednost_pored(ws, "Proizvođač:", ins.get("proizvodjac"), pomak_kolona=2)
+    postavi_vrednost_pored(ws, "Proizvodjac:", ins.get("proizvodjac"), pomak_kolona=2)
     postavi_vrednost_pored(ws, "Tip / Model:", ins.get("naziv_proizvodjac"), pomak_kolona=2)
     postavi_vrednost_pored(ws, "U upotrebi od:", ins.get("upotreba_od"), pomak_kolona=1)
     postavi_vrednost_pored(ws, "Serijski broj", ins.get("seriski_broj"), pomak_kolona=1)
     postavi_vrednost_pored(ws, "Godina proizvodnje:", ins.get("godina_proizvodnje"), pomak_kolona=1)
 
-    # 2. Tehničke karakteristike
     postavi_vrednost_pored(ws, "Merni opseg:", ins.get("opseg_merenja"), pomak_kolona=2)
     postavi_vrednost_pored(ws, "Klasa tačnosti", ins.get("klasa_tacnosti"), pomak_kolona=2)
+    postavi_vrednost_pored(ws, "Klasa tacnosti", ins.get("klasa_tacnosti"), pomak_kolona=2)
     podeok_tekst = ins.get("podeok") or ins.get("preciznost")
     postavi_vrednost_pored(ws, "Podeljak", podeok_tekst, pomak_kolona=1)
     postavi_vrednost_pored(ws, "Oznaka internog", ins.get("uputstvo") or ins.get("interno_uputstvo"), pomak_kolona=1)
 
-    # 3. Interval zakonskog overavanja
     period = ins.get("period_provere")
     interval_tekst = f"Interval: {period} god." if period and str(period) not in ["None", "nan", ""] else "Interval: 1 god."
     postavi_vrednost_pored(ws, "Zakonsko overavanje", interval_tekst, pomak_kolona=2)
 
-    # 4. Merni opsezi (Kulture)
     red_kultura_header = None
     for r in range(1, ws.max_row + 1):
         if str(ws.cell(row=r, column=1).value or "").strip() == "Kultura":
@@ -179,14 +190,17 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
             for idx, k_row in enumerate(kulture_lista):
                 tren_r = prvi_red_k + idx
                 if idx > 0:
-                    kopiraj_stil_reda(ws, prvi_red_k, tren_r, max_kol=2)
-                ws.cell(row=tren_r, column=1).value = str(k_row.get("kultura") or k_row.get("naziv_kulture") or "-")
-                ws.cell(row=tren_r, column=2).value = str(k_row.get("opseg") or k_row.get("merni_opseg") or "-")
+                    kopiraj_stil_reda(ws, prvi_red_k, tren_r, max_kol=3)
+                ws.cell(row=tren_r, column=1).value = str(k_row.get("kultura") or "-")
+                vlaga_val = k_row.get("opseg_vlage")
+                prot_val = k_row.get("protein")
+                ws.cell(row=tren_r, column=2).value = str(vlaga_val).strip() if vlaga_val and str(vlaga_val) not in ["None", "nan", ""] else "N/P"
+                ws.cell(row=tren_r, column=3).value = str(prot_val).strip() if prot_val and str(prot_val) not in ["None", "nan", ""] else "N/P"
         else:
             ws.cell(row=prvi_red_k, column=1).value = "N/P"
             ws.cell(row=prvi_red_k, column=2).value = "N/P"
+            ws.cell(row=prvi_red_k, column=3).value = "N/P"
 
-    # 5. Evidencija (Overa + Etaloniranje + Servis)
     red_evid_header = None
     for r in range(1, ws.max_row + 1):
         if str(ws.cell(row=r, column=1).value or "").strip() == "Datum":
@@ -196,26 +210,11 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     if red_evid_header:
         svi_zapisi = []
         for _, b in df_b.iterrows():
-            svi_zapisi.append({
-                "datum": pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"),
-                "vrsta": "Overa",
-                "broj": b.get("broj_uverenja") or "-",
-                "naziv": b.get("naziv_dokumenta") or "-"
-            })
+            svi_zapisi.append({"datum": pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"), "vrsta": "Overa", "broj": b.get("broj_uverenja") or "-", "naziv": b.get("naziv_dokumenta") or "-"})
         for _, e in df_e.iterrows():
-            svi_zapisi.append({
-                "datum": pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"),
-                "vrsta": "Etaloniranje",
-                "broj": e.get("broj_sertifikata") or "-",
-                "naziv": e.get("naziv_dokumenta") or "-"
-            })
+            svi_zapisi.append({"datum": pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"), "vrsta": "Etaloniranje", "broj": e.get("broj_sertifikata") or "-", "naziv": e.get("naziv_dokumenta") or "-"})
         for _, s in df_s.iterrows():
-            svi_zapisi.append({
-                "datum": pd.to_datetime(s.get("datum_servisa"), errors="coerce"),
-                "vrsta": "Servis",
-                "broj": s.get("broj_zapisnika") or "-",
-                "naziv": s.get("naziv_dokumenta") or "-"
-            })
+            svi_zapisi.append({"datum": pd.to_datetime(s.get("datum_servisa"), errors="coerce"), "vrsta": "Servis", "broj": s.get("broj_zapisnika") or "-", "naziv": s.get("naziv_dokumenta") or "-"})
 
         svi_zapisi.sort(key=lambda x: x["datum"] if pd.notnull(x["datum"]) else pd.Timestamp.min)
         prvi_red_e = red_evid_header + 1
@@ -239,25 +238,25 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     return izlaz.getvalue()
 def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
-        val = ins.get(kljuc)
-        return str(val).strip() if val is not None and str(val).strip() not in ["", "None", "nan", "NaT"] else "N/P"
+        return bez_kvacica(ins.get(kljuc))
 
     kulture_redovi = ""
     if not df_k.empty:
         for _, r in df_k.iterrows():
-            k_naziv = r.get("kultura") or r.get("naziv_kulture") or "-"
-            k_opseg = r.get("opseg") or r.get("merni_opseg") or "-"
-            kulture_redovi += f"<tr><td>{k_naziv}</td><td colspan='4'>{k_opseg}</td></tr>"
+            k_naziv = bez_kvacica(r.get("kultura"))
+            k_vlaga = bez_kvacica(r.get("opseg_vlage"))
+            k_prot = bez_kvacica(r.get("protein"))
+            kulture_redovi += f"<tr><td>{k_naziv}</td><td>{k_vlaga}</td><td colspan='3'>{k_prot}</td></tr>"
     else:
-        kulture_redovi = "<tr><td>N/P</td><td colspan='4'>N/P</td></tr>"
+        kulture_redovi = "<tr><td>N/P</td><td>N/P</td><td colspan='3'>N/P</td></tr>"
 
     svi_zapisi = []
     for _, b in df_b.iterrows():
-        svi_zapisi.append((pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"), "Overa", b.get("broj_uverenja") or "-", b.get("naziv_dokumenta") or "-"))
+        svi_zapisi.append((pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"), "Overa", bez_kvacica(b.get("broj_uverenja")), bez_kvacica(b.get("naziv_dokumenta"))))
     for _, e in df_e.iterrows():
-        svi_zapisi.append((pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"), "Etaloniranje", e.get("broj_sertifikata") or "-", e.get("naziv_dokumenta") or "-"))
+        svi_zapisi.append((pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"), "Etaloniranje", bez_kvacica(e.get("broj_sertifikata")), bez_kvacica(e.get("naziv_dokumenta"))))
     for _, s in df_s.iterrows():
-        svi_zapisi.append((pd.to_datetime(s.get("datum_servisa"), errors="coerce"), "Servis", s.get("broj_zapisnika") or "-", s.get("naziv_dokumenta") or "-"))
+        svi_zapisi.append((pd.to_datetime(s.get("datum_servisa"), errors="coerce"), "Servis", bez_kvacica(s.get("broj_zapisnika")), bez_kvacica(s.get("naziv_dokumenta"))))
 
     svi_zapisi.sort(key=lambda x: x[0] if pd.notnull(x[0]) else pd.Timestamp.min)
 
@@ -273,65 +272,63 @@ def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
     <div style="background: white; color: black; padding: 15px; border: 1px solid #ccc; border-radius: 6px; margin-top: 10px;">
         <table style="width: 100%; border-collapse: collapse; font-size: 13px;" border="1" cellpadding="6">
             <tr>
-                <td colspan="3" style="text-align: center; font-weight: bold; font-size: 16px;">MATIČNI KARTON OPREME</td>
+                <td colspan="3" style="text-align: center; font-weight: bold; font-size: 16px;">MATICNI KARTON OPREME</td>
                 <td colspan="2"><b>Oznaka:</b> BV_MK V2<br><b>Inventarski broj:</b> {v('inventarni_broj')}</td>
             </tr>
             <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">OSNOVNI PODACI I IDENTIFIKACIJA OPREME</td></tr>
             <tr><td><b>Naziv opreme:</b></td><td colspan="2">{v('vrsta_opreme')}</td><td><b>U upotrebi od:</b></td><td>{v('upotreba_od')}</td></tr>
-            <tr><td><b>Proizvođač:</b></td><td colspan="2">{v('proizvodjac')}</td><td><b>Serijski broj (S/N):</b></td><td>{v('seriski_broj')}</td></tr>
+            <tr><td><b>Proizvodjac:</b></td><td colspan="2">{v('proizvodjac')}</td><td><b>Serijski broj (S/N):</b></td><td>{v('seriski_broj')}</td></tr>
             <tr><td><b>Tip / Model:</b></td><td colspan="2">{v('naziv_proizvodjac')}</td><td><b>Godina proizvodnje:</b></td><td>{v('godina_proizvodnje')}</td></tr>
-            <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">TEHNIČKE I METROLOŠKE KARAKTERISTIKE</td></tr>
+            <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">TEHNICKE I METROLOSKE KARAKTERISTIKE</td></tr>
             <tr><td><b>Merni opseg:</b></td><td colspan="2">{v('opseg_merenja')}</td><td><b>Podeljak / Rezolucija:</b></td><td>{v('podeok') if v('podeok') != 'N/P' else v('preciznost')}</td></tr>
-            <tr><td><b>Klasa tačnosti / NDG:</b></td><td colspan="2">{v('klasa_tacnosti')}</td><td><b>Oznaka internog uputstva:</b></td><td>{v('uputstvo')}</td></tr>
+            <tr><td><b>Klasa tacnosti / NDG:</b></td><td colspan="2">{v('klasa_tacnosti')}</td><td><b>Oznaka internog uputstva:</b></td><td>{v('uputstvo')}</td></tr>
             <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">MERNI OPSEZI</td></tr>
-            <tr style="background: #d9e1f2; font-weight: bold;"><td>Kultura</td><td colspan="4">Merni opseg</td></tr>
+            <tr style="background: #d9e1f2; font-weight: bold;"><td>Kultura</td><td>Vlaga</td><td colspan="3">Protein</td></tr>
             {kulture_redovi}
             <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">EVIDENCIJA ETALONIRANJA, OVERAVANJA I SERVISA</td></tr>
-            <tr style="background: #d9e1f2; font-weight: bold;"><td>Datum</td><td>Vrsta aktivnosti</td><td>Broj sertifikata / izveštaja</td><td colspan="2">Naziv sertifikata / izveštaja</td></tr>
+            <tr style="background: #d9e1f2; font-weight: bold;"><td>Datum</td><td>Vrsta aktivnosti</td><td>Broj sertifikata / izvestaja</td><td colspan="2">Naziv sertifikata / izvestaja</td></tr>
             {evidencija_redovi}
         </table>
     </div>
     """
+
 def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
-        val = ins.get(kljuc)
-        return str(val).strip() if val is not None and str(val).strip() not in ["", "None", "nan", "NaT"] else "N/P"
+        return bez_kvacica(ins.get(kljuc))
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=30, rightMargin=30, topMargin=30, bottomMargin=30)
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=35, rightMargin=35, topMargin=30, bottomMargin=30)
     styles = getSampleStyleSheet()
-    s_naslov = styles['Title']; s_naslov.fontName = FONT_NAME; s_naslov.fontSize = 14
-    s_n = styles['Normal']; s_n.fontName = FONT_NAME; s_n.fontSize = 9
+    s_naslov = styles['Title']; s_naslov.fontName = "Helvetica-Bold"; s_naslov.fontSize = 14
+    s_n = styles['Normal']; s_n.fontName = "Helvetica"; s_n.fontSize = 9
 
     tamno_plava = colors.HexColor("#1f4e78")
     svetlo_plava = colors.HexColor("#d9e1f2")
     elements = []
 
-    # Zaglavlje
     zag = [[
-        Paragraph("<b>MATIČNI KARTON OPREME</b>", s_naslov),
-        Paragraph(f"<b>Oznaka:</b> BV_MK V2<br/><b>Inventarski broj:</b> {v('inventarni_broj')}", s_n)
+        Paragraph("MATICNI KARTON OPREME", s_naslov),
+        Paragraph(f"Oznaka: BV_MK V2<br/>Inventarski broj: {v('inventarni_broj')}", s_n)
     ]]
-    t_zag = Table(zag, colWidths=(340, 195))
+    t_zag = Table(zag, colWidths=(345, 180))
     t_zag.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 0.7, colors.black), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
     elements.append(t_zag)
     elements.append(Spacer(1, 8))
 
-    # Osnovni podaci i Tehničke karakteristike
     podeok_val = v('podeok') if v('podeok') != 'N/P' else v('preciznost')
     podaci_tabela = [
         ["OSNOVNI PODACI I IDENTIFIKACIJA OPREME", "", "", ""],
         ["Naziv opreme:", v('vrsta_opreme'), "U upotrebi od:", v('upotreba_od')],
-        ["Proizvođač:", v('proizvodjac'), "Serijski broj (S/N):", v('seriski_broj')],
+        ["Proizvodjac:", v('proizvodjac'), "Serijski broj (S/N):", v('seriski_broj')],
         ["Tip / Model:", v('naziv_proizvodjac'), "Godina proizvodnje:", v('godina_proizvodnje')],
-        ["TEHNIČKE I METROLOŠKE KARAKTERISTIKE", "", "", ""],
+        ["TEHNICKE I METROLOSKE KARAKTERISTIKE", "", "", ""],
         ["Merni opseg:", v('opseg_merenja'), "Podeljak / Rezolucija:", podeok_val],
-        ["Klasa tačnosti / NDG:", v('klasa_tacnosti'), "Oznaka internog uputstva:", v('uputstvo')],
+        ["Klasa tacnosti / NDG:", v('klasa_tacnosti'), "Oznaka internog uputstva:", v('uputstvo')],
     ]
-    t_info = Table(podaci_tabela, colWidths=(125, 145, 130, 135))
+    t_info = Table(podaci_tabela, colWidths=(120, 145, 130, 130))
     t_info.setStyle(TableStyle([
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ('FONTNAME', (0, 0), (-1, -1), FONT_NAME),
+        ('FONTNAME', (0, 0), (-1, -1), "Helvetica"),
         ('FONTSIZE', (0, 0), (-1, -1), 8.5),
         ('SPAN', (0, 0), (3, 0)),
         ('BACKGROUND', (0, 0), (3, 0), tamno_plava),
@@ -343,40 +340,38 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     elements.append(t_info)
     elements.append(Spacer(1, 8))
 
-    # Merni opsezi (Kulture)
-    k_redovi = [["MERNI OPSEZI", ""], ["Kultura", "Merni opseg"]]
+    k_redovi = [["MERNI OPSEZI", "", ""], ["Kultura", "Vlaga", "Protein"]]
     if not df_k.empty:
         for _, r in df_k.iterrows():
-            k_redovi.append([str(r.get("kultura") or r.get("naziv_kulture") or "-"), str(r.get("opseg") or r.get("merni_opseg") or "-")])
+            k_redovi.append([bez_kvacica(r.get("kultura")), bez_kvacica(r.get("opseg_vlage")), bez_kvacica(r.get("protein"))])
     else:
-        k_redovi.append(["N/P", "N/P"])
+        k_redovi.append(["N/P", "N/P", "N/P"])
 
-    t_kul = Table(k_redovi, colWidths=(180, 355), repeatRows=2)
+    t_kul = Table(k_redovi, colWidths=(175, 175, 175), repeatRows=2)
     t_kul.setStyle(TableStyle([
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ('FONTNAME', (0, 0), (-1, -1), FONT_NAME),
+        ('FONTNAME', (0, 0), (-1, -1), "Helvetica"),
         ('FONTSIZE', (0, 0), (-1, -1), 8.5),
-        ('SPAN', (0, 0), (1, 0)),
-        ('BACKGROUND', (0, 0), (1, 0), tamno_plava),
-        ('TEXTCOLOR', (0, 0), (1, 0), colors.white),
-        ('BACKGROUND', (0, 1), (1, 1), svetlo_plava),
+        ('SPAN', (0, 0), (2, 0)),
+        ('BACKGROUND', (0, 0), (2, 0), tamno_plava),
+        ('TEXTCOLOR', (0, 0), (2, 0), colors.white),
+        ('BACKGROUND', (0, 1), (2, 1), svetlo_plava),
     ]))
     elements.append(t_kul)
     elements.append(Spacer(1, 8))
 
-    # Evidencija (Overa + Etaloniranje + Servis)
     svi_zapisi = []
     for _, b in df_b.iterrows():
-        svi_zapisi.append((pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"), "Overa", str(b.get("broj_uverenja") or "-"), str(b.get("naziv_dokumenta") or "-")))
+        svi_zapisi.append((pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"), "Overa", bez_kvacica(b.get("broj_uverenja")), bez_kvacica(b.get("naziv_dokumenta"))))
     for _, e in df_e.iterrows():
-        svi_zapisi.append((pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"), "Etaloniranje", str(e.get("broj_sertifikata") or "-"), str(e.get("naziv_dokumenta") or "-")))
+        svi_zapisi.append((pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"), "Etaloniranje", bez_kvacica(e.get("broj_sertifikata")), bez_kvacica(e.get("naziv_dokumenta"))))
     for _, s in df_s.iterrows():
-        svi_zapisi.append((pd.to_datetime(s.get("datum_servisa"), errors="coerce"), "Servis", str(s.get("broj_zapisnika") or "-"), str(s.get("naziv_dokumenta") or "-")))
-    svi_zapisi.sort(key=lambda x: x if pd.notnull(x) else pd.Timestamp.min)
+        svi_zapisi.append((pd.to_datetime(s.get("datum_servisa"), errors="coerce"), "Servis", bez_kvacica(s.get("broj_zapisnika")), bez_kvacica(s.get("naziv_dokumenta"))))
+    svi_zapisi.sort(key=lambda x: x[0] if pd.notnull(x[0]) else pd.Timestamp.min)
 
     e_redovi = [
         ["EVIDENCIJA ETALONIRANJA, OVERAVANJA I SERVISA", "", "", ""],
-        ["Datum", "Vrsta aktivnosti", "Broj sertifikata / izveštaja", "Naziv sertifikata / izveštaja"]
+        ["Datum", "Vrsta aktivnosti", "Broj sertifikata / izvestaja", "Naziv sertifikata / izvestaja"]
     ]
     if svi_zapisi:
         for dt, vrsta, br, naz in svi_zapisi:
@@ -384,11 +379,11 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     else:
         e_redovi.append(["N/P", "N/P", "N/P", "N/P"])
 
-    t_ev = Table(e_redovi, colWidths=(75, 95, 145, 220), repeatRows=2)
+    t_ev = Table(e_redovi, colWidths=(70, 85, 130, 240), repeatRows=2)
     t_ev.setStyle(TableStyle([
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ('FONTNAME', (0, 0), (-1, -1), FONT_NAME),
-        ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ('FONTNAME', (0, 0), (-1, -1), "Helvetica"),
+        ('FONTSIZE', (0, 0), (-1, -1), 7.5),
         ('SPAN', (0, 0), (3, 0)),
         ('BACKGROUND', (0, 0), (3, 0), tamno_plava),
         ('TEXTCOLOR', (0, 0), (3, 0), colors.white),
@@ -396,10 +391,11 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     ]))
     elements.append(t_ev)
     elements.append(Spacer(1, 6))
-    elements.append(Paragraph("<i>Napomena: Sva polja koja nisu primenjiva za konkretni uređaj popuniti sa 'N/P' (nije primenjivo).</i>", s_n))
+    elements.append(Paragraph("Napomena: Sva polja koja nisu primenjiva za konkretni uredjaj popuniti sa 'N/P' (nije primenjivo).", s_n))
 
     doc.build(elements)
     return buffer.getvalue()
+
 
 if 'ulogovan' not in st.session_state or not st.session_state['ulogovan']:
     st.switch_page("glavna.py")
