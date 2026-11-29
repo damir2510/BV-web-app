@@ -532,14 +532,49 @@ try:
                     st.link_button("📂 OTVORI DRIVE FOLDER", putanja, type="primary", use_container_width=True)
                 else:
                     st.link_button("🔍 PRETRAŽI DRIVE", f"https://google.com_{izabrani_broj}", use_container_width=True)
-            with col_d2:
-                if st.button("🖨️ PRIPREMI PDF KARTON", use_container_width=True):
-                    df_s = run_query("SELECT * FROM istorija_servisa WHERE inventarni_broj = %s", (izabrani_broj,))
-                    df_e = run_query("SELECT * FROM istorija_etaloniranja WHERE inventarni_broj = %s", (izabrani_broj,))
-                    df_b = run_query("SELECT * FROM istorija_bazdarenja WHERE inventarni_broj = %s", (izabrani_broj,))
-                    df_k = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (ins.get('naziv_proizvodjac'),))
-                    pdf_bin = generisi_pdf_karton(ins, df_s, df_e, df_b, df_k)
-                    st.download_button(label="📥 PREUZMI PDF", data=pdf_bin, file_name=f"Karton_{izabrani_broj}.pdf", mime="application/pdf", use_container_width=True)
+                    kljuc_karton = f"prikazi_karton_{izabrani_broj}"
+         if kljuc_karton not in st.session_state:
+             st.session_state[kljuc_karton] = False
+
+         
+             if st.button("🖨️ PRIPREMI MATIČNI KARTON", use_container_width=True):
+                 st.session_state[kljuc_karton] = not st.session_state[kljuc_karton]
+
+         if st.session_state[kljuc_karton]:
+             df_s = run_query("SELECT * FROM istorija_servisa WHERE inventarni_broj = %s", (izabrani_broj,))
+             df_e = run_query("SELECT * FROM istorija_etaloniranja WHERE inventarni_broj = %s", (izabrani_broj,))
+             df_b = run_query("SELECT * FROM istorija_bazdarenja WHERE inventarni_broj = %s", (izabrani_broj,))
+             df_k = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (ins.get('naziv_proizvodjac'),))
+
+             col_dl, col_chk = st.columns((3, 1))
+             with col_chk:
+                 st.markdown("<div style='margin-top: 8px;'></div>", unsafe_allow_html=True)
+                 kao_pdf = st.checkbox("Preuzmi kao PDF", key=f"chk_pdf_{izabrani_broj}")
+
+             with col_dl:
+                 if kao_pdf:
+                     pdf_bin = generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k)
+                     st.download_button(
+                         label="📥 PREUZMI PDF KARTON (.pdf)",
+                         data=pdf_bin,
+                         file_name=f"Maticni_karton_{izabrani_broj}.pdf",
+                         mime="application/pdf",
+                         type="primary",
+                         use_container_width=True
+                     )
+                 else:
+                     excel_bin = generisi_excel_karton(ins, df_s, df_e, df_b, df_k)
+                     st.download_button(
+                         label="📥 PREUZMI EXCEL KARTON (.xlsx)",
+                         data=excel_bin,
+                         file_name=f"Maticni_karton_{izabrani_broj}.xlsx",
+                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                         type="primary",
+                         use_container_width=True
+                     )
+
+             st.markdown(generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k), unsafe_allow_html=True)
+
 
             t1, t2, t3, t4 = st.tabs(["🔧 Servis", "🧪 Etaloniranje", "📐 Baždarenje", "🌿 Kulture"])
             konfig = [
