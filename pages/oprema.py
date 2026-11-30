@@ -148,94 +148,104 @@ def kopiraj_stil_reda(ws, izvor_red, ciljni_red, max_kol=7):
             cilj.alignment = copy(izvor.alignment)
             cilj.number_format = izvor.number_format
 
+def upisi_u_celiju(ws, red, kol, vrednost):
+    for opseg in list(ws.merged_cells.ranges):
+        if (opseg.min_row <= red <= opseg.max_row) and (opseg.min_col <= kol <= opseg.max_col):
+            red, kol = opseg.min_row, opseg.min_col
+            break
+    ws.cell(row=red, column=kol).value = vrednost
+
+def otkloni_spojene_u_redu(ws, red):
+    for opseg in list(ws.merged_cells.ranges):
+        if opseg.min_row <= red <= opseg.max_row:
+            ws.unmerge_cells(str(opseg))
+
 def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
+    def v(kljuc):
+        val = ins.get(kljuc)
+        return str(val).strip() if val is not None and str(val).strip() not in ["", "None", "nan", "NaT"] else "N/P"
+
     putanja_sablon = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "karton_sablon.xlsx")
     if not os.path.exists(putanja_sablon):
         putanja_sablon = "karton_sablon.xlsx"
     wb = openpyxl.load_workbook(putanja_sablon)
     ws = wb.active
 
-    postavi_vrednost_pored(ws, "Interni / Inventarski broj", ins.get("inventarni_broj"), pomak_kolona=0, pomak_red=1)
-    postavi_vrednost_pored(ws, "Naziv opreme:", ins.get("vrsta_opreme"), pomak_kolona=2)
-    postavi_vrednost_pored(ws, "Proizvođač:", ins.get("proizvodjac"), pomak_kolona=2)
-    postavi_vrednost_pored(ws, "Proizvodjac:", ins.get("proizvodjac"), pomak_kolona=2)
-    postavi_vrednost_pored(ws, "Tip / Model:", ins.get("naziv_proizvodjac"), pomak_kolona=2)
-    postavi_vrednost_pored(ws, "U upotrebi od:", ins.get("upotreba_od"), pomak_kolona=1)
-    postavi_vrednost_pored(ws, "Serijski broj", ins.get("seriski_broj"), pomak_kolona=1)
-    postavi_vrednost_pored(ws, "Godina proizvodnje:", ins.get("godina_proizvodnje"), pomak_kolona=1)
+    # 1. Tačne ćelije prema tvom obrascu (slika)
+    upisi_u_celiju(ws, 3, 6, v("inventarni_broj"))       # F3
+    upisi_u_celiju(ws, 6, 3, v("vrsta_opreme"))          # C6
+    upisi_u_celiju(ws, 7, 3, v("proizvodjac"))           # C7
+    upisi_u_celiju(ws, 8, 3, v("naziv_proizvodjac"))     # C8
+    upisi_u_celiju(ws, 6, 6, v("upotreba_od"))           # F6
+    upisi_u_celiju(ws, 7, 6, v("seriski_broj"))          # F7
+    upisi_u_celiju(ws, 8, 6, v("godina_proizvodnje"))    # F8
 
-    postavi_vrednost_pored(ws, "Merni opseg:", ins.get("opseg_merenja"), pomak_kolona=2)
-    postavi_vrednost_pored(ws, "Klasa tačnosti", ins.get("klasa_tacnosti"), pomak_kolona=2)
-    postavi_vrednost_pored(ws, "Klasa tacnosti", ins.get("klasa_tacnosti"), pomak_kolona=2)
-    podeok_tekst = ins.get("podeok") or ins.get("preciznost")
-    postavi_vrednost_pored(ws, "Podeljak", podeok_tekst, pomak_kolona=1)
-    postavi_vrednost_pored(ws, "Oznaka internog", ins.get("uputstvo") or ins.get("interno_uputstvo"), pomak_kolona=1)
+    upisi_u_celiju(ws, 11, 3, v("opseg_merenja"))        # C11
+    upisi_u_celiju(ws, 12, 3, v("klasa_tacnosti"))       # C12
+    podeok_tekst = v("podeok") if v("podeok") != "N/P" else v("preciznost")
+    upisi_u_celiju(ws, 11, 6, podeok_tekst)              # F11
+    upisi_u_celiju(ws, 12, 6, v("uputstvo"))             # F12
 
     period = ins.get("period_provere")
     interval_tekst = f"Interval: {period} god." if period and str(period) not in ["None", "nan", ""] else "Interval: 1 god."
-    postavi_vrednost_pored(ws, "Zakonsko overavanje", interval_tekst, pomak_kolona=2)
+    upisi_u_celiju(ws, 15, 3, interval_tekst)            # C15
 
-    red_kultura_header = None
-    for r in range(1, ws.max_row + 1):
-        if str(ws.cell(row=r, column=1).value or "").strip() == "Kultura":
-            red_kultura_header = r
-            break
+    # 2. Merni opsezi (Kulture) - kreću od reda 21 (A21, B21, C21)
+    prvi_red_k = 21
+    otkloni_spojene_u_redu(ws, prvi_red_k)
+    dodato_redova_k = 0
 
-    if red_kultura_header:
-        prvi_red_k = red_kultura_header + 1
-        if not df_k.empty:
-            kulture_lista = df_k.to_dict(orient="records")
-            if len(kulture_lista) > 1:
-                ws.insert_rows(prvi_red_k + 1, amount=len(kulture_lista) - 1)
-            for idx, k_row in enumerate(kulture_lista):
-                tren_r = prvi_red_k + idx
-                if idx > 0:
-                    kopiraj_stil_reda(ws, prvi_red_k, tren_r, max_kol=3)
-                ws.cell(row=tren_r, column=1).value = str(k_row.get("kultura") or "-")
-                vlaga_val = k_row.get("opseg_vlage")
-                prot_val = k_row.get("protein")
-                ws.cell(row=tren_r, column=2).value = str(vlaga_val).strip() if vlaga_val and str(vlaga_val) not in ["None", "nan", ""] else "N/P"
-                ws.cell(row=tren_r, column=3).value = str(prot_val).strip() if prot_val and str(prot_val) not in ["None", "nan", ""] else "N/P"
-        else:
-            ws.cell(row=prvi_red_k, column=1).value = "N/P"
-            ws.cell(row=prvi_red_k, column=2).value = "N/P"
-            ws.cell(row=prvi_red_k, column=3).value = "N/P"
+    if not df_k.empty:
+        kulture_lista = df_k.to_dict(orient="records")
+        if len(kulture_lista) > 1:
+            dodato_redova_k = len(kulture_lista) - 1
+            ws.insert_rows(prvi_red_k + 1, amount=dodato_redova_k)
+        for idx, k_row in enumerate(kulture_lista):
+            tren_r = prvi_red_k + idx
+            if idx > 0:
+                kopiraj_stil_reda(ws, prvi_red_k, tren_r, max_kol=7)
+            ws.cell(row=tren_r, column=1).value = str(k_row.get("kultura") or "-")
+            vlaga_val = k_row.get("opseg_vlage")
+            prot_val = k_row.get("protein")
+            ws.cell(row=tren_r, column=2).value = str(vlaga_val).strip() if vlaga_val and str(vlaga_val) not in ["None", "nan", ""] else "N/P"
+            ws.cell(row=tren_r, column=3).value = str(prot_val).strip() if prot_val and str(prot_val) not in ["None", "nan", ""] else "N/P"
+    else:
+        ws.cell(row=prvi_red_k, column=1).value = "N/P"
+        ws.cell(row=prvi_red_k, column=2).value = "N/P"
+        ws.cell(row=prvi_red_k, column=3).value = "N/P"
 
-    red_evid_header = None
-    for r in range(1, ws.max_row + 1):
-        if str(ws.cell(row=r, column=1).value or "").strip() == "Datum":
-            red_evid_header = r
-            break
+    # 3. Evidencija (Overa + Etaloniranje + Servis) - kreće od reda 25 + dodato_redova_k
+    prvi_red_e = 25 + dodato_redova_k
+    otkloni_spojene_u_redu(ws, prvi_red_e)
 
-    if red_evid_header:
-        svi_zapisi = []
-        for _, b in df_b.iterrows():
-            svi_zapisi.append({"datum": pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"), "vrsta": "Overa", "broj": b.get("broj_uverenja") or "-", "naziv": b.get("naziv_dokumenta") or "-"})
-        for _, e in df_e.iterrows():
-            svi_zapisi.append({"datum": pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"), "vrsta": "Etaloniranje", "broj": e.get("broj_sertifikata") or "-", "naziv": e.get("naziv_dokumenta") or "-"})
-        for _, s in df_s.iterrows():
-            svi_zapisi.append({"datum": pd.to_datetime(s.get("datum_servisa"), errors="coerce"), "vrsta": "Servis", "broj": s.get("broj_zapisnika") or "-", "naziv": s.get("naziv_dokumenta") or "-"})
+    svi_zapisi = []
+    for _, b in df_b.iterrows():
+        svi_zapisi.append({"datum": pd.to_datetime(b.get("datum_bazdarenja"), errors="coerce"), "vrsta": "Overa", "broj": b.get("broj_uverenja") or "-", "naziv": b.get("naziv_dokumenta") or "-"})
+    for _, e in df_e.iterrows():
+        svi_zapisi.append({"datum": pd.to_datetime(e.get("datum_etaloniranja"), errors="coerce"), "vrsta": "Etaloniranje", "broj": e.get("broj_sertifikata") or "-", "naziv": e.get("naziv_dokumenta") or "-"})
+    for _, s in df_s.iterrows():
+        svi_zapisi.append({"datum": pd.to_datetime(s.get("datum_servisa"), errors="coerce"), "vrsta": "Servis", "broj": s.get("broj_zapisnika") or "-", "naziv": s.get("naziv_dokumenta") or "-"})
 
-        svi_zapisi.sort(key=lambda x: x["datum"] if pd.notnull(x["datum"]) else pd.Timestamp.min)
-        prvi_red_e = red_evid_header + 1
+    svi_zapisi.sort(key=lambda x: x["datum"] if pd.notnull(x["datum"]) else pd.Timestamp.min)
 
-        if svi_zapisi:
-            if len(svi_zapisi) > 1:
-                ws.insert_rows(prvi_red_e + 1, amount=len(svi_zapisi) - 1)
-            for idx, z in enumerate(svi_zapisi):
-                tren_r = prvi_red_e + idx
-                if idx > 0:
-                    kopiraj_stil_reda(ws, prvi_red_e, tren_r, max_kol=4)
-                ws.cell(row=tren_r, column=1).value = z["datum"].strftime("%d.%m.%Y.") if pd.notnull(z["datum"]) else "-"
-                ws.cell(row=tren_r, column=2).value = z["vrsta"]
-                ws.cell(row=tren_r, column=3).value = str(z["broj"])
-                ws.cell(row=tren_r, column=4).value = str(z["naziv"])
-        else:
-            ws.cell(row=prvi_red_e, column=1).value = "N/P"
+    if svi_zapisi:
+        if len(svi_zapisi) > 1:
+            ws.insert_rows(prvi_red_e + 1, amount=len(svi_zapisi) - 1)
+        for idx, z in enumerate(svi_zapisi):
+            tren_r = prvi_red_e + idx
+            if idx > 0:
+                kopiraj_stil_reda(ws, prvi_red_e, tren_r, max_kol=7)
+            ws.cell(row=tren_r, column=1).value = z["datum"].strftime("%d.%m.%Y.") if pd.notnull(z["datum"]) else "-"
+            ws.cell(row=tren_r, column=2).value = z["vrsta"]
+            ws.cell(row=tren_r, column=3).value = str(z["broj"])
+            ws.cell(row=tren_r, column=4).value = str(z["naziv"])
+    else:
+        ws.cell(row=prvi_red_e, column=1).value = "N/P"
 
     izlaz = io.BytesIO()
     wb.save(izlaz)
     return izlaz.getvalue()
+
 def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
         return bez_kvacica(ins.get(kljuc))
@@ -532,44 +542,45 @@ try:
             if kljuc_karton not in st.session_state:
                 st.session_state[kljuc_karton] = False
 
-            with col_d2:
-                if not st.session_state[kljuc_karton]:
-                    if st.button("🖨️ PRIPREMI MATIČNI KARTON", use_container_width=True):
-                            st.session_state[kljuc_karton] = True
-                            st.rerun()
-                    else:
-                        df_s = run_query("SELECT * FROM istorija_servisa WHERE inventarni_broj = %s", (izabrani_broj,))
-                        df_e = run_query("SELECT * FROM istorija_etaloniranja WHERE inventarni_broj = %s", (izabrani_broj,))
-                        df_b = run_query("SELECT * FROM istorija_bazdarenja WHERE inventarni_broj = %s", (izabrani_broj,))
-                        df_k = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (ins.get('naziv_proizvodjac'),))
-    
-                        col_dl, col_chk = st.columns((3, 1))
-                        with col_chk:
-                            kao_pdf = st.checkbox("PDF", key=f"chk_pdf_{izabrani_broj}")
-                        with col_dl:
-                            if kao_pdf:
-                                pdf_bin = generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k)
-                                st.download_button(
-                                    label="📥 PREUZMI U PDF-u",
-                                    data=pdf_bin,
-                                    file_name=f"Maticni_karton_{izabrani_broj}.pdf",
-                                    mime="application/pdf",
-                                    type="primary",
-                                    use_container_width=True
-                                )
-                            else:
-                                excel_bin = generisi_excel_karton(ins, df_s, df_e, df_b, df_k)
-                                st.download_button(
-                                    label="📥 PREUZMI U EXCELU",
-                                    data=excel_bin,
-                                    file_name=f"Maticni_karton_{izabrani_broj}.xlsx",
-                                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                    type="primary",
-                                    use_container_width=True
-                                )
+                        with col_d2:
+                                if not st.session_state[kljuc_karton]:
+                                    if st.button("🖨️ PRIPREMI MATIČNI KARTON", use_container_width=True):
+                                        st.session_state[kljuc_karton] = True
+                                        st.rerun()
+                                else:
+                                    df_s = run_query("SELECT * FROM istorija_servisa WHERE inventarni_broj = %s", (izabrani_broj,))
+                                    df_e = run_query("SELECT * FROM istorija_etaloniranja WHERE inventarni_broj = %s", (izabrani_broj,))
+                                    df_b = run_query("SELECT * FROM istorija_bazdarenja WHERE inventarni_broj = %s", (izabrani_broj,))
+                                    df_k = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (ins.get('naziv_proizvodjac'),))
+                
+                                    col_dl, col_chk = st.columns((3, 1))
+                                    with col_chk:
+                                        kao_pdf = st.checkbox("PDF", key=f"chk_pdf_{izabrani_broj}")
+                                    with col_dl:
+                                        if kao_pdf:
+                                            pdf_bin = generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k)
+                                            st.download_button(
+                                                label="📥 PREUZMI U PDF-u",
+                                                data=pdf_bin,
+                                                file_name=f"Maticni_karton_{izabrani_broj}.pdf",
+                                                mime="application/pdf",
+                                                type="primary",
+                                                use_container_width=True
+                                            )
+                                        else:
+                                            excel_bin = generisi_excel_karton(ins, df_s, df_e, df_b, df_k)
+                                            st.download_button(
+                                                label="📥 PREUZMI U EXCELU",
+                                                data=excel_bin,
+                                                file_name=f"Maticni_karton_{izabrani_broj}.xlsx",
+                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                type="primary",
+                                                use_container_width=True
+                                            )
 
             if st.session_state[kljuc_karton]:
                 st.markdown(generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k), unsafe_allow_html=True)
+
 
 
             t1, t2, t3, t4 = st.tabs(["🔧 Servis", "🧪 Etaloniranje", "📐 Baždarenje", "🌿 Kulture"])
