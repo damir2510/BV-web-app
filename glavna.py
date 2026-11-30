@@ -35,7 +35,7 @@ def izvrsi_prijava():
         st.session_state['is_premium'] = int(korisnik_red['is_premium'])
         st.session_state['ime_korisnika'] = korisnik_red['ime_prezime']
         st.query_params["sesija"] = napravi_token(u, p)
-        st.switch_page(p_oprema)
+        st.switch_page("pages/pocetna.py")
     else:
         st.error("❌ Pogrešno korisničko ime ili lozinka!")
 
