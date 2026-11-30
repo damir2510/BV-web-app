@@ -504,7 +504,7 @@ try:
                 df_prikaz = df_prikaz[df_prikaz.astype(str).apply(lambda x: x.str.lower().str.contains(pretraga)).any(axis=1)]
 
             st.dataframe(apply_styling(df_prikaz), use_container_width=True, hide_index=True)
-                if is_admin:
+            if is_admin:
                 for klj in ["prikazi_dodaj_ap", "prikazi_izmeni_ap"]:
                     if klj not in st.session_state:
                         st.session_state[klj] = False
