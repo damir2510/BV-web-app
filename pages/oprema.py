@@ -542,7 +542,7 @@ try:
                         n_status = c_d2.selectbox("Status:", ["U radu", "Neispravno", "Na servisu"])
                         n_napomena = st.text_input("Napomena:")
 
-                        if st.form_submit_button("💾 Sačuvaj novi aparat", type="primary"):
+
                                                     col_sub1, col_sub2 = st.columns(2)
                         sacuvaj_novi = col_sub1.form_submit_button("💾 Sačuvaj novi aparat", type="primary", use_container_width=True)
                         otkazi_novi = col_sub2.form_submit_button("❌ Otkaži", use_container_width=True)
@@ -599,7 +599,7 @@ try:
                         e_status = c_h2.selectbox("Status:", statusi, index=statusi.index(tren_st))
                         e_napomena = st.text_input("Napomena:", value=str(stari.get("napomena") or ""))
 
-                        if st.form_submit_button("💾 Sačuvaj izmene aparata", type="primary"):
+                      
                         potvrdi_brisanje_ap = st.checkbox(f"⚠️ Potvrđujem trajno brisanje aparata {stari.get('inventarni_broj')} iz baze")
                         col_ed1, col_ed2, col_ed3 = st.columns(3)
                         sacuvaj_izmenu = col_ed1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
@@ -631,15 +631,7 @@ try:
                                 st.rerun()
 
 
-                        if sacuvaj_izmenu:
-                            ok = execute_db(
-                                "UPDATE oprema SET inventarni_broj=%s, sektor=%s, vrsta_opreme=%s, proizvodjac=%s, naziv_proizvodjac=%s, seriski_broj=%s, trenutni_radnik=%s, zadnja_lokacija=%s, period_provere=%s, vazi_do=%s, status=%s, napomena=%s WHERE id=%s",
-                                (e_inv.strip(), e_sektor, e_vrsta, e_proizv, e_model, e_serijski, e_radnik, e_lokacija, e_period, e_vazi, e_status, e_napomena, int(stari.get("id")))
-                            )
-                            if ok:
-                                st.session_state["prikazi_izmeni_ap"] = False
-                                st.success(f"Izmene za aparat {e_inv} su sačuvane!")
-                                st.rerun()
+                        
 
 
     else:
@@ -859,7 +851,7 @@ try:
 
                                 novi_fajl_edit = st.file_uploader("Zameni dokument (opciono - ostavi prazno ako zadržavaš stari):", type=["pdf", "jpg", "jpeg", "png"])
 
-                                if st.form_submit_button("💾 Sačuvaj izmene zapisa", type="primary"):
+                               
                                                                 potvrdi_brisanje_z = st.checkbox(f"⚠️ Potvrđujem trajno brisanje zapisa ID {stari_z.get('id')} iz baze")
                                 col_ez1, col_ez2, col_ez3 = st.columns(3)
                                 sacuvaj_edit_z = col_ez1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
