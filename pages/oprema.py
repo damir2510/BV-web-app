@@ -543,7 +543,7 @@ try:
                         n_napomena = st.text_input("Napomena:")
 
 
-                                                    col_sub1, col_sub2 = st.columns(2)
+                        col_sub1, col_sub2 = st.columns(2)
                         sacuvaj_novi = col_sub1.form_submit_button("💾 Sačuvaj novi aparat", type="primary", use_container_width=True)
                         otkazi_novi = col_sub2.form_submit_button("❌ Otkaži", use_container_width=True)
 
@@ -852,7 +852,7 @@ try:
                                 novi_fajl_edit = st.file_uploader("Zameni dokument (opciono - ostavi prazno ako zadržavaš stari):", type=["pdf", "jpg", "jpeg", "png"])
 
                                
-                                                                potvrdi_brisanje_z = st.checkbox(f"⚠️ Potvrđujem trajno brisanje zapisa ID {stari_z.get('id')} iz baze")
+                                potvrdi_brisanje_z = st.checkbox(f"⚠️ Potvrđujem trajno brisanje zapisa ID {stari_z.get('id')} iz baze")
                                 col_ez1, col_ez2, col_ez3 = st.columns(3)
                                 sacuvaj_edit_z = col_ez1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
                                 otkazi_edit_z = col_ez2.form_submit_button("❌ Otkaži", use_container_width=True)
