@@ -504,6 +504,100 @@ try:
                 df_prikaz = df_prikaz[df_prikaz.astype(str).apply(lambda x: x.str.lower().str.contains(pretraga)).any(axis=1)]
 
             st.dataframe(apply_styling(df_prikaz), use_container_width=True, hide_index=True)
+                if is_admin:
+                for klj in ["prikazi_dodaj_ap", "prikazi_izmeni_ap"]:
+                    if klj not in st.session_state:
+                        st.session_state[klj] = False
+
+                col_ap1, col_ap2 = st.columns(2)
+                with col_ap1:
+                    if st.button("➕ Dodaj novi aparat", use_container_width=True):
+                        st.session_state["prikazi_dodaj_ap"] = not st.session_state["prikazi_dodaj_ap"]
+                        st.session_state["prikazi_izmeni_ap"] = False
+                with col_ap2:
+                    if st.button("✏️ Izmeni postojeći aparat", use_container_width=True):
+                        st.session_state["prikazi_izmeni_ap"] = not st.session_state["prikazi_izmeni_ap"]
+                        st.session_state["prikazi_dodaj_ap"] = False
+
+                if st.session_state["prikazi_dodaj_ap"]:
+                    with st.form("form_dodaj_novi_aparat"):
+                        st.markdown("#### ➕ Unos novog aparata")
+                        c_a1, c_a2, c_a3 = st.columns(3)
+                        n_inv = c_a1.text_input("Inventarni broj *:")
+                        n_sektor = c_a2.text_input("Sektor:")
+                        n_vrsta = c_a3.text_input("Vrsta opreme (npr. Vlagomer):")
+
+                        c_b1, c_b2, c_b3 = st.columns(3)
+                        n_proizv = c_b1.text_input("Proizvođač:")
+                        n_model = c_b2.text_input("Model (naziv_proizvodjac):")
+                        n_serijski = c_b3.text_input("Serijski broj:")
+
+                        c_c1, c_c2, c_c3 = st.columns(3)
+                        n_radnik = c_c1.text_input("Trenutni radnik:")
+                        n_lokacija = c_c2.text_input("Zadnja lokacija:")
+                        n_period = c_c3.text_input("Period provere (god.):", value="1")
+
+                        c_d1, c_d2 = st.columns(2)
+                        n_vazi = c_d1.date_input("Važi do:", value=datetime.now().date())
+                        n_status = c_d2.selectbox("Status:", ["U radu", "Neispravno", "Na servisu"])
+                        n_napomena = st.text_input("Napomena:")
+
+                        if st.form_submit_button("💾 Sačuvaj novi aparat", type="primary"):
+                            if not n_inv.strip():
+                                st.error("Inventarni broj je obavezan!")
+                            else:
+                                ok = execute_db(
+                                    "INSERT INTO oprema (inventarni_broj, sektor, vrsta_opreme, proizvodjac, naziv_proizvodjac, seriski_broj, trenutni_radnik, zadnja_lokacija, period_provere, vazi_do, status, napomena) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                                    (n_inv.strip(), n_sektor, n_vrsta, n_proizv, n_model, n_serijski, n_radnik, n_lokacija, n_period, n_vazi, n_status, n_napomena)
+                                )
+                                if ok:
+                                    st.session_state["prikazi_dodaj_ap"] = False
+                                    st.success(f"Aparat {n_inv} uspešno dodat!")
+                                    st.rerun()
+
+                if st.session_state["prikazi_izmeni_ap"]:
+                    svi_ap_lista = df_raw.to_dict(orient="records")
+                    mapa_ap = {f"{r.get('inventarni_broj')} | {r.get('vrsta_opreme', '')} {r.get('naziv_proizvodjac', '')}": r for r in svi_ap_lista}
+                    izbor_edit_ap = st.selectbox("Izaberi aparat za izmenu:", list(mapa_ap.keys()))
+                    stari = mapa_ap.get(izbor_edit_ap, {})
+
+                    with st.form("form_izmeni_postojeci_aparat"):
+                        st.markdown(f"#### ✏️ Izmena aparata: {stari.get('inventarni_broj')}")
+                        c_e1, c_e2, c_e3 = st.columns(3)
+                        e_inv = c_e1.text_input("Inventarni broj:", value=str(stari.get("inventarni_broj") or ""))
+                        e_sektor = c_e2.text_input("Sektor:", value=str(stari.get("sektor") or ""))
+                        e_vrsta = c_e3.text_input("Vrsta opreme:", value=str(stari.get("vrsta_opreme") or ""))
+
+                        c_f1, c_f2, c_f3 = st.columns(3)
+                        e_proizv = c_f1.text_input("Proizvođač:", value=str(stari.get("proizvodjac") or ""))
+                        e_model = c_f2.text_input("Model:", value=str(stari.get("naziv_proizvodjac") or ""))
+                        e_serijski = c_f3.text_input("Serijski broj:", value=str(stari.get("seriski_broj") or ""))
+
+                        c_g1, c_g2, c_g3 = st.columns(3)
+                        e_radnik = c_g1.text_input("Trenutni radnik:", value=str(stari.get("trenutni_radnik") or ""))
+                        e_lokacija = c_g2.text_input("Zadnja lokacija:", value=str(stari.get("zadnja_lokacija") or ""))
+                        e_period = c_g3.text_input("Period provere:", value=str(stari.get("period_provere") or "1"))
+
+                        c_h1, c_h2 = st.columns(2)
+                        stari_vazi = pd.to_datetime(stari.get("vazi_do"), errors="coerce")
+                        e_vazi = c_h1.date_input("Važi do:", value=stari_vazi.date() if pd.notnull(stari_vazi) else datetime.now().date())
+                        statusi = ["U radu", "Neispravno", "Na servisu"]
+                        tren_st = str(stari.get("status") or "U radu")
+                        if tren_st not in statusi:
+                            statusi.insert(0, tren_st)
+                        e_status = c_h2.selectbox("Status:", statusi, index=statusi.index(tren_st))
+                        e_napomena = st.text_input("Napomena:", value=str(stari.get("napomena") or ""))
+
+                        if st.form_submit_button("💾 Sačuvaj izmene aparata", type="primary"):
+                            ok = execute_db(
+                                "UPDATE oprema SET inventarni_broj=%s, sektor=%s, vrsta_opreme=%s, proizvodjac=%s, naziv_proizvodjac=%s, seriski_broj=%s, trenutni_radnik=%s, zadnja_lokacija=%s, period_provere=%s, vazi_do=%s, status=%s, napomena=%s WHERE id=%s",
+                                (e_inv.strip(), e_sektor, e_vrsta, e_proizv, e_model, e_serijski, e_radnik, e_lokacija, e_period, e_vazi, e_status, e_napomena, int(stari.get("id")))
+                            )
+                            if ok:
+                                st.session_state["prikazi_izmeni_ap"] = False
+                                st.success(f"Izmene za aparat {e_inv} su sačuvane!")
+                                st.rerun()
+
     else:
         df_raw = run_query(f"SELECT * FROM {izabrana_tabela}")
         if not df_raw.empty:
@@ -600,14 +694,23 @@ try:
                         st.dataframe(apply_styling(df_h_prikaz), use_container_width=True, hide_index=True)
                     else:
                         st.info(f"Nema zabeleženih podataka za {nasl.lower()}.")
-
                     if is_admin:
                         kljuc_forma = f"prikazi_formu_{tab_ime}_{izabrani_broj}"
-                        if kljuc_forma not in st.session_state:
-                            st.session_state[kljuc_forma] = False
+                        kljuc_edit = f"prikazi_edit_{tab_ime}_{izabrani_broj}"
+                        for k_f in [kljuc_forma, kljuc_edit]:
+                            if k_f not in st.session_state:
+                                st.session_state[k_f] = False
 
-                        if st.button(f"➕ Ubaci novo {nasl}", key=f"btn_{tab_ime}_{izabrani_broj}"):
-                            st.session_state[kljuc_forma] = not st.session_state[kljuc_forma]
+                        col_b1, col_b2 = st.columns(2)
+                        with col_b1:
+                            if st.button(f"➕ Ubaci novo {nasl}", key=f"btn_{tab_ime}_{izabrani_broj}", use_container_width=True):
+                                st.session_state[kljuc_forma] = not st.session_state[kljuc_forma]
+                                st.session_state[kljuc_edit] = False
+                        with col_b2:
+                            if not df_h.empty:
+                                if st.button(f"✏️ Izmeni zapis ({nasl})", key=f"btn_edit_{tab_ime}_{izabrani_broj}", use_container_width=True):
+                                    st.session_state[kljuc_edit] = not st.session_state[kljuc_edit]
+                                    st.session_state[kljuc_forma] = False
 
                         if st.session_state[kljuc_forma]:
                             with st.form(f"form_{tab_ime}_{izabrani_broj}"):
@@ -635,7 +738,6 @@ try:
                                     if prilozeni_fajl is not None:
                                         _, ekst = os.path.splitext(prilozeni_fajl.name)
                                         ekst = ekst.lower()
-
                                         vrsta_cisto = ocisti_naziv(ins.get('vrsta_opreme'))
                                         tip_cisto = ocisti_naziv(nasl)
                                         broj_cisto = re.sub(r"[^A-Za-z0-9-]+", "-", br_dok.strip()).strip("-") or "dok"
@@ -672,6 +774,70 @@ try:
                                     st.session_state[kljuc_forma] = False
                                     st.success(f"{nasl} uspešno sačuvano!")
                                     st.rerun()
+                        if st.session_state[kljuc_edit] and not df_h.empty:
+                            zapisi_lista = df_h.to_dict(orient="records")
+                            mapa_zapisa = {}
+                            for z in zapisi_lista:
+                                kol_br = "broj_uverenja" if nasl == "Baždarenje" else ("broj_sertifikata" if nasl == "Etaloniranje" else "broj_zapisnika")
+                                oznaka = f"ID {z.get('id')} | Datum: {z.get(kol_dat)} | Br: {z.get(kol_br) or '-'}"
+                                mapa_zapisa[oznaka] = z
+
+                            izabrani_zapis_kljuc = st.selectbox(f"Izaberi zapis za izmenu ({nasl}):", list(mapa_zapisa.keys()), key=f"sel_edit_{tab_ime}_{izabrani_broj}")
+                            stari_z = mapa_zapisa.get(izabrani_zapis_kljuc, {})
+
+                            with st.form(f"form_edit_{tab_ime}_{izabrani_broj}"):
+                                st.markdown(f"#### ✏️ Izmena zapisa ID {stari_z.get('id')} ({nasl})")
+                                stari_d = pd.to_datetime(stari_z.get(kol_dat), errors="coerce")
+                                ed_rada = st.date_input(f"Datum ({nasl}):", value=stari_d.date() if pd.notnull(stari_d) else datetime.now().date())
+
+                                if nasl == "Baždarenje":
+                                    ed_br = st.text_input("Broj uverenja / zapisnika:", value=str(stari_z.get("broj_uverenja") or ""))
+                                    stari_v = pd.to_datetime(stari_z.get("vazi_do"), errors="coerce")
+                                    ed_vazi = st.date_input("Važi do:", value=stari_v.date() if pd.notnull(stari_v) else datetime.now().date())
+                                elif nasl == "Etaloniranje":
+                                    ed_br = st.text_input("Broj sertifikata:", value=str(stari_z.get("broj_sertifikata") or ""))
+                                    ed_lab = st.text_input("Laboratorija:", value=str(stari_z.get("laboratorija") or ""))
+                                    stari_v = pd.to_datetime(stari_z.get("vazi_do"), errors="coerce")
+                                    ed_vazi = st.date_input("Važi do:", value=stari_v.date() if pd.notnull(stari_v) else datetime.now().date())
+                                else:
+                                    ed_br = st.text_input("Broj zapisnika / radnog naloga:", value=str(stari_z.get("broj_zapisnika") or ""))
+                                    ed_opis = st.text_area("Opis intervencije:", value=str(stari_z.get("opis_intervencije") or ""))
+                                    ed_serviser = st.text_input("Izvršio servis:", value=str(stari_z.get("izvrsio_servis") or ""))
+
+                                novi_fajl_edit = st.file_uploader("Zameni dokument (opciono - ostavi prazno ako zadržavaš stari):", type=["pdf", "jpg", "jpeg", "png"])
+
+                                if st.form_submit_button("💾 Sačuvaj izmene zapisa", type="primary"):
+                                    ime_dok_db = stari_z.get("naziv_dokumenta")
+                                    if novi_fajl_edit is not None:
+                                        _, ekst = os.path.splitext(novi_fajl_edit.name)
+                                        ekst = ekst.lower()
+                                        vrsta_cisto = ocisti_naziv(ins.get('vrsta_opreme'))
+                                        tip_cisto = ocisti_naziv(nasl)
+                                        broj_cisto = re.sub(r"[^A-Za-z0-9-]+", "-", ed_br.strip()).strip("-") or "dok"
+                                        ime_dok_db = f"{tip_cisto}_{vrsta_cisto}_{broj_cisto}_{ed_rada}{ekst}"
+                                        otpremi_dokument_na_drive(novi_fajl_edit, izabrani_broj, ime_dok_db)
+
+                                    zapis_id = int(stari_z.get("id"))
+                                    if nasl == "Baždarenje":
+                                        execute_db(
+                                            "UPDATE istorija_bazdarenja SET datum_bazdarenja=%s, broj_uverenja=%s, vazi_do=%s, naziv_dokumenta=%s WHERE id=%s",
+                                            (ed_rada, ed_br, ed_vazi, ime_dok_db, zapis_id)
+                                        )
+                                    elif nasl == "Etaloniranje":
+                                        execute_db(
+                                            "UPDATE istorija_etaloniranja SET datum_etaloniranja=%s, broj_sertifikata=%s, vazi_do=%s, laboratorija=%s, naziv_dokumenta=%s WHERE id=%s",
+                                            (ed_rada, ed_br, ed_vazi, ed_lab, ime_dok_db, zapis_id)
+                                        )
+                                    else:
+                                        execute_db(
+                                            "UPDATE istorija_servisa SET datum_servisa=%s, broj_zapisnika=%s, opis_intervencije=%s, izvrsio_servis=%s, naziv_dokumenta=%s WHERE id=%s",
+                                            (ed_rada, ed_br, ed_opis, ed_serviser, ime_dok_db, zapis_id)
+                                        )
+
+                                    st.session_state[kljuc_edit] = False
+                                    st.success("Zapis uspešno izmenjen!")
+                                    st.rerun()
+
 
             with t4:
                 model_ap = ins.get('naziv_proizvodjac')
