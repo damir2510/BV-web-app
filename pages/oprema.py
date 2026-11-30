@@ -48,6 +48,27 @@ def get_drive_service():
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     return build("drive", "v3", credentials=creds)
+def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
+    service = get_drive_service()
+    if not service:
+        return None, "GOOGLE_TOKEN_JSON nije podesen na Railway-u."
+    naziv_foldera = f"Aparat_{inv_br}"
+    upit = (
+        f"name = '{naziv_foldera}' and '{GLAVNI_DRIVE_FOLDER_ID}' in parents "
+        f"and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    )
+    rez = service.files().list(q=upit, fields="files(id, webViewLink)").execute().get("files", [])
+    if rez:
+        prvi = next(iter(rez))
+        folder_id, folder_link = prvi.get("id"), prvi.get("webViewLink")
+    else:
+        meta = {"name": naziv_foldera, "mimeType": "application/vnd.google-apps.folder", "parents": [GLAVNI_DRIVE_FOLDER_ID]}
+        novi = service.files().create(body=meta, fields="id, webViewLink").execute()
+        folder_id, folder_link = novi.get("id"), novi.get("webViewLink")
+
+    media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getvalue()), mimetype=uploaded_file.type or "application/octet-stream", resumable=False)
+    service.files().create(body={"name": novo_ime_fajla, "parents": [folder_id]}, media_body=media, fields="id").execute()
+    return folder_link, None
 
 def otpremi_uputstvo_na_drive(uploaded_file, novo_ime_fajla):
     service = get_drive_service()
