@@ -37,7 +37,12 @@ def ocisti_slova(tekst):
 def generisi_korisnicko_ime(ime_prezime):
     cisto = ocisti_slova(ime_prezime).lower()
     delovi = re.findall(r"[a-z0-9]+", cisto)
-    return ".".join(delovi) if delovi else "korisnik"
+    if len(delovi) >= 2:
+        ime = delovi.pop(0)
+        prezime = "".join(delovi)
+        return f"{ime[0]}{prezime}"
+    return delovi.pop(0) if delovi else "korisnik"
+
 
 def generisi_inicijale(ime_prezime):
     delovi = str(ime_prezime or "").strip().split()
