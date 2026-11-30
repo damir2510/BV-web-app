@@ -160,6 +160,18 @@ def otkloni_spojene_u_redu(ws, red):
         if opseg.min_row <= red <= opseg.max_row:
             ws.unmerge_cells(str(opseg))
 
+def upisi_u_celiju(ws, red, kol, vrednost):
+    for opseg in list(ws.merged_cells.ranges):
+        if (opseg.min_row <= red <= opseg.max_row) and (opseg.min_col <= kol <= opseg.max_col):
+            red, kol = opseg.min_row, opseg.min_col
+            break
+    ws.cell(row=red, column=kol).value = vrednost
+
+def otkloni_spojene_u_redu(ws, red):
+    for opseg in list(ws.merged_cells.ranges):
+        if opseg.min_row <= red <= opseg.max_row:
+            ws.unmerge_cells(str(opseg))
+
 def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
         val = ins.get(kljuc)
@@ -171,7 +183,6 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     wb = openpyxl.load_workbook(putanja_sablon)
     ws = wb.active
 
-    # 1. Tačne ćelije prema tvom obrascu (slika)
     upisi_u_celiju(ws, 3, 6, v("inventarni_broj"))       # F3
     upisi_u_celiju(ws, 6, 3, v("vrsta_opreme"))          # C6
     upisi_u_celiju(ws, 7, 3, v("proizvodjac"))           # C7
@@ -190,7 +201,7 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     interval_tekst = f"Interval: {period} god." if period and str(period) not in ["None", "nan", ""] else "Interval: 1 god."
     upisi_u_celiju(ws, 15, 3, interval_tekst)            # C15
 
-    # 2. Merni opsezi (Kulture) - kreću od reda 21 (A21, B21, C21)
+    # Merni opsezi (Kulture) - red 21
     prvi_red_k = 21
     otkloni_spojene_u_redu(ws, prvi_red_k)
     dodato_redova_k = 0
@@ -214,7 +225,7 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
         ws.cell(row=prvi_red_k, column=2).value = "N/P"
         ws.cell(row=prvi_red_k, column=3).value = "N/P"
 
-    # 3. Evidencija (Overa + Etaloniranje + Servis) - kreće od reda 25 + dodato_redova_k
+    # Evidencija - red 25 + dodati redovi kultura
     prvi_red_e = 25 + dodato_redova_k
     otkloni_spojene_u_redu(ws, prvi_red_e)
 
