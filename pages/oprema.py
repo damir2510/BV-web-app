@@ -441,7 +441,9 @@ st.markdown("<h1 style='text-align: center;'>Oprema</h1>", unsafe_allow_html=Tru
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 
 # 1. Odjavi se i Otvori Mapu na vrhu
-if st.sidebar.button("🚪 Odjavi se", use_container_width=True):
+if st.sidebar.button("🏠 Početna strana", use_container_width=True):
+    st.switch_page("pages/pocetna.py")
+
     st.session_state['ulogovan'] = False
     if "sesija" in st.query_params:
         del st.query_params["sesija"]
