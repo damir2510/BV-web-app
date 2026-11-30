@@ -6,12 +6,19 @@ st.markdown("""
     <style>
         [data-testid="stSidebarNav"] ul { display: none; }
         div.stButton > button {
-            height: 95px;
-            font-size: 18px;
-            font-weight: bold;
-            border-radius: 12px;
+            height: 125px;
+            border-radius: 14px;
             border: 1px solid #d0d7de;
             transition: all 0.2s ease;
+            padding: 12px;
+        }
+        div.stButton > button p {
+            font-size: 16px !important;
+            line-height: 1.35 !important;
+        }
+        div.stButton > button p:first-child {
+            font-size: 36px !important;
+            margin-bottom: 6px !important;
         }
         div.stButton > button:hover {
             border-color: #1f4e78;
@@ -40,26 +47,26 @@ st.markdown("<p style='text-align: center; color: gray; margin-bottom: 30px;'>Iz
 # --- GLAVNI MODULI (ZA SVE KORISNIKE) ---
 c1, c2, c3 = st.columns(3)
 with c1:
-    if st.button("⚙️ OPREMA\n\nEvidencija, kartoni i mapa", use_container_width=True):
+    if st.button("⚙️\n\n**OPREMA**\n\nEvidencija, kartoni i mapa", use_container_width=True):
         st.switch_page("pages/oprema.py")
 with c2:
-    if st.button("🔢 BROJEVI POSLA\n\nPregled i evidencija poslova", use_container_width=True):
+    if st.button("🔢\n\n**BROJEVI POSLA**\n\nPregled i evidencija poslova", use_container_width=True):
         st.info("Stranica 'Brojevi posla' je u pripremi.")
 with c3:
-    if st.button("📜 STANDARDI\n\nVažeći standardi i norme", use_container_width=True):
+    if st.button("📜\n\n**STANDARDI**\n\nVažeći standardi i norme", use_container_width=True):
         st.info("Stranica 'Standardi' je u pripremi.")
 
 st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
 
 c4, c5, c6 = st.columns(3)
 with c4:
-    if st.button("📋 PROCEDURE\n\nRadne i poslovne procedure", use_container_width=True):
+    if st.button("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", use_container_width=True):
         st.info("Stranica 'Procedure' je u pripremi.")
 with c5:
-    if st.button("📖 UPUTSTVA\n\nTehnička i radna uputstva", use_container_width=True):
+    if st.button("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", use_container_width=True):
         st.info("Stranica 'Uputstva' je u pripremi.")
 with c6:
-    if st.button("🗂️ OBRASCI\n\nZvanični formulari i zapisi", use_container_width=True):
+    if st.button("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", use_container_width=True):
         st.info("Stranica 'Obrasci' je u pripremi.")
 
 # --- ADMIN MODULI (SAMO ZA is_premium == 1) ---
@@ -68,8 +75,11 @@ if is_admin:
     st.markdown("### 🔐 Administracija")
     ca1, ca2, ca3 = st.columns(3)
     with ca1:
-        if st.button("🔍 INTERNE PROVERE\n\nKontrola i zapisnici provera", use_container_width=True):
+        if st.button("🔍\n\n**INTERNE PROVERE**\n\nKontrola i zapisnici provera", use_container_width=True):
             st.info("Stranica 'Interne provere' je u pripremi.")
     with ca2:
-        if st.button("👥 DODAJ KORISNIKA\n\nUpravljanje zaposlenima i pristupom", use_container_width=True):
+        if st.button("👥\n\n**DODAJ KORISNIKA**\n\nUpravljanje zaposlenima i pristupom", use_container_width=True):
             st.switch_page("pages/korisnici.py")
+    with ca3:
+        if st.button("🆕\n\n**NOVI NALOG**\n\nKreiranje novog naloga / klijenta", use_container_width=True):
+            st.info("Stranica 'Novi nalog' je u pripremi.")
