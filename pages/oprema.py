@@ -49,27 +49,26 @@ def get_drive_service():
         creds.refresh(Request())
     return build("drive", "v3", credentials=creds)
 
-def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
+def otpremi_uputstvo_na_drive(uploaded_file, novo_ime_fajla):
     service = get_drive_service()
     if not service:
         return None, "GOOGLE_TOKEN_JSON nije podesen na Railway-u."
-    naziv_foldera = f"Aparat_{inv_br}"
+    naziv_foldera = "Uputstva"
     upit = (
         f"name = '{naziv_foldera}' and '{GLAVNI_DRIVE_FOLDER_ID}' in parents "
         f"and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
     )
-    rez = service.files().list(q=upit, fields="files(id, webViewLink)").execute().get("files", [])
+    rez = service.files().list(q=upit, fields="files(id)").execute().get("files", [])
     if rez:
-        prvi = next(iter(rez))
-        folder_id, folder_link = prvi.get("id"), prvi.get("webViewLink")
+        folder_id = next(iter(rez)).get("id")
     else:
         meta = {"name": naziv_foldera, "mimeType": "application/vnd.google-apps.folder", "parents": [GLAVNI_DRIVE_FOLDER_ID]}
-        novi = service.files().create(body=meta, fields="id, webViewLink").execute()
-        folder_id, folder_link = novi.get("id"), novi.get("webViewLink")
+        folder_id = service.files().create(body=meta, fields="id").execute().get("id")
 
     media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getvalue()), mimetype=uploaded_file.type or "application/octet-stream", resumable=False)
-    service.files().create(body={"name": novo_ime_fajla, "parents": [folder_id]}, media_body=media, fields="id").execute()
-    return folder_link, None
+    fajl = service.files().create(body={"name": novo_ime_fajla, "parents": [folder_id]}, media_body=media, fields="id, webViewLink").execute()
+    return fajl.get("webViewLink"), None
+
 
 def ocisti_naziv(tekst):
     if not tekst:
@@ -715,7 +714,7 @@ try:
 
 
 
-            t1, t2, t3, t4 = st.tabs(["🔧 Servis", "🧪 Etaloniranje", "📐 Baždarenje", "🌿 Kulture"])
+            t1, t2, t3, t4, t5 = st.tabs(["🔧 Servis", "🧪 Etaloniranje", "📐 Baždarenje", "🌿 Kulture", "📖 Uputstva"])
             konfig = [
                 (t1, "istorija_servisa", "datum_servisa", "Servis"),
                 (t2, "istorija_etaloniranja", "datum_etaloniranja", "Etaloniranje"),
@@ -915,5 +914,69 @@ try:
                         st.dataframe(df_k_prikaz, use_container_width=True, hide_index=True)
                     else:
                         st.info(f"Nema kultura za model {model_ap}")
+            with t5:
+                model_ap = ins.get('naziv_proizvodjac')
+                vrsta_ap = ins.get('vrsta_opreme')
+                df_up = run_query(
+                    "SELECT * FROM uputstva_aparata WHERE naziv_proizvodjac = %s ORDER BY datum_dodavanja DESC, id DESC",
+                    (model_ap,)
+                )
+                if not df_up.empty:
+                    for _, u_row in df_up.iterrows():
+                        cu1, cu2 = st.columns((4, 1))
+                        cu1.markdown(f"📄 **{u_row.get('naziv_uputstva')}** *(Fajl: `{u_row.get('naziv_fajla')}`)*")
+                        cu2.link_button("📂 Otvori", str(u_row.get('link_dokumenta')), use_container_width=True)
+                else:
+                    st.info(f"Nema unetih uputstava za model {model_ap or '-'}.")
+
+                if is_admin:
+                    st.markdown("---")
+                    kljuc_up_dodaj = f"prikazi_dodaj_up_{izabrani_broj}"
+                    if kljuc_up_dodaj not in st.session_state:
+                        st.session_state[kljuc_up_dodaj] = False
+
+                    if st.button("➕ Dodaj novo uputstvo", key=f"btn_add_up_{izabrani_broj}"):
+                        st.session_state[kljuc_up_dodaj] = not st.session_state[kljuc_up_dodaj]
+
+                    if st.session_state[kljuc_up_dodaj]:
+                        with st.form(f"form_add_up_{izabrani_broj}"):
+                            st.markdown(f"#### Novo uputstvo za model: {model_ap}")
+                            naziv_up = st.text_input("Naziv uputstva (npr. Korisničko uputstvo / Kalibracija):")
+                            fajl_up = st.file_uploader("Izaberi fajl (PDF, Word, Excel):", type=["pdf", "doc", "docx", "xls", "xlsx"])
+                            c_u1, c_u2 = st.columns(2)
+                            sacuvaj_up = c_u1.form_submit_button("💾 Sačuvaj uputstvo", type="primary", use_container_width=True)
+                            otkazi_up = c_u2.form_submit_button("❌ Otkaži", use_container_width=True)
+
+                            if otkazi_up:
+                                st.session_state[kljuc_up_dodaj] = False
+                                st.rerun()
+
+                            if sacuvaj_up:
+                                if not naziv_up.strip() or fajl_up is None:
+                                    st.error("Unesi naziv i izaberi fajl!")
+                                else:
+                                    _, ekst = os.path.splitext(fajl_up.name)
+                                    novo_ime = f"Uputstvo_{ocisti_naziv(model_ap)}_{ocisti_naziv(naziv_up)}{ekst.lower()}"
+                                    link_up, greska_up = otpremi_uputstvo_na_drive(fajl_up, novo_ime)
+                                    if greska_up:
+                                        st.error(f"Greška pri slanju na Drive: {greska_up}")
+                                    else:
+                                        execute_db(
+                                            "INSERT INTO uputstva_aparata (vrsta_opreme, naziv_proizvodjac, naziv_uputstva, naziv_fajla, link_dokumenta, datum_dodavanja) VALUES (%s, %s, %s, %s, %s, %s)",
+                                            (vrsta_ap, model_ap, naziv_up.strip(), novo_ime, link_up, datetime.now().date())
+                                        )
+                                        st.session_state[kljuc_up_dodaj] = False
+                                        st.success("Uputstvo uspešno dodato!")
+                                        st.rerun()
+
+                    if not df_up.empty:
+                        opcije_brisanje_up = {f"ID {r['id']} | {r['naziv_uputstva']}": int(r['id']) for _, r in df_up.iterrows()}
+                        c_del1, c_del2 = st.columns((3, 1))
+                        izbor_del_up = c_del1.selectbox("Obriši uputstvo:", list(opcije_brisanje_up.keys()), key=f"sel_del_up_{izabrani_broj}", label_visibility="collapsed")
+                        if c_del2.button("🗑️ Obriši uputstvo", key=f"btn_del_up_{izabrani_broj}", use_container_width=True):
+                            execute_db("DELETE FROM uputstva_aparata WHERE id = %s", (opcije_brisanje_up[izbor_del_up],))
+                            st.success("Uputstvo je obrisano!")
+                            st.rerun()
+
 except Exception as e:
     st.error(f"Greška: {e}")
