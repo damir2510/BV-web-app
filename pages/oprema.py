@@ -529,7 +529,7 @@ try:
                     st.link_button("🔍 PRETRAŽI DRIVE", f"https://google.com_{izabrani_broj}", use_container_width=True)
 
             kljuc_karton = f"prikazi_karton_{izabrani_broj}"
-                if kljuc_karton not in st.session_state:
+            if kljuc_karton not in st.session_state:
                 st.session_state[kljuc_karton] = False
 
             with col_d2:
