@@ -160,18 +160,6 @@ def otkloni_spojene_u_redu(ws, red):
         if opseg.min_row <= red <= opseg.max_row:
             ws.unmerge_cells(str(opseg))
 
-def upisi_u_celiju(ws, red, kol, vrednost):
-    for opseg in list(ws.merged_cells.ranges):
-        if (opseg.min_row <= red <= opseg.max_row) and (opseg.min_col <= kol <= opseg.max_col):
-            red, kol = opseg.min_row, opseg.min_col
-            break
-    ws.cell(row=red, column=kol).value = vrednost
-
-def otkloni_spojene_u_redu(ws, red):
-    for opseg in list(ws.merged_cells.ranges):
-        if opseg.min_row <= red <= opseg.max_row:
-            ws.unmerge_cells(str(opseg))
-
 def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
         val = ins.get(kljuc)
@@ -201,7 +189,7 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     interval_tekst = f"Interval: {period} god." if period and str(period) not in ["None", "nan", ""] else "Interval: 1 god."
     upisi_u_celiju(ws, 15, 3, interval_tekst)            # C15
 
-    # Merni opsezi (Kulture) - red 21
+        # Merni opsezi (Kulture) - red 21
     prvi_red_k = 21
     otkloni_spojene_u_redu(ws, prvi_red_k)
     dodato_redova_k = 0
@@ -213,17 +201,18 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
             ws.insert_rows(prvi_red_k + 1, amount=dodato_redova_k)
         for idx, k_row in enumerate(kulture_lista):
             tren_r = prvi_red_k + idx
+            otkloni_spojene_u_redu(ws, tren_r)
             if idx > 0:
                 kopiraj_stil_reda(ws, prvi_red_k, tren_r, max_kol=7)
-            ws.cell(row=tren_r, column=1).value = str(k_row.get("kultura") or "-")
+            upisi_u_celiju(ws, tren_r, 1, str(k_row.get("kultura") or "-"))
             vlaga_val = k_row.get("opseg_vlage")
             prot_val = k_row.get("protein")
-            ws.cell(row=tren_r, column=2).value = str(vlaga_val).strip() if vlaga_val and str(vlaga_val) not in ["None", "nan", ""] else "N/P"
-            ws.cell(row=tren_r, column=3).value = str(prot_val).strip() if prot_val and str(prot_val) not in ["None", "nan", ""] else "N/P"
+            upisi_u_celiju(ws, tren_r, 2, str(vlaga_val).strip() if vlaga_val and str(vlaga_val) not in ["None", "nan", ""] else "N/P")
+            upisi_u_celiju(ws, tren_r, 3, str(prot_val).strip() if prot_val and str(prot_val) not in ["None", "nan", ""] else "N/P")
     else:
-        ws.cell(row=prvi_red_k, column=1).value = "N/P"
-        ws.cell(row=prvi_red_k, column=2).value = "N/P"
-        ws.cell(row=prvi_red_k, column=3).value = "N/P"
+        upisi_u_celiju(ws, prvi_red_k, 1, "N/P")
+        upisi_u_celiju(ws, prvi_red_k, 2, "N/P")
+        upisi_u_celiju(ws, prvi_red_k, 3, "N/P")
 
     # Evidencija - red 25 + dodati redovi kultura
     prvi_red_e = 25 + dodato_redova_k
@@ -244,14 +233,16 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
             ws.insert_rows(prvi_red_e + 1, amount=len(svi_zapisi) - 1)
         for idx, z in enumerate(svi_zapisi):
             tren_r = prvi_red_e + idx
+            otkloni_spojene_u_redu(ws, tren_r)
             if idx > 0:
                 kopiraj_stil_reda(ws, prvi_red_e, tren_r, max_kol=7)
-            ws.cell(row=tren_r, column=1).value = z["datum"].strftime("%d.%m.%Y.") if pd.notnull(z["datum"]) else "-"
-            ws.cell(row=tren_r, column=2).value = z["vrsta"]
-            ws.cell(row=tren_r, column=3).value = str(z["broj"])
-            ws.cell(row=tren_r, column=4).value = str(z["naziv"])
+            upisi_u_celiju(ws, tren_r, 1, z["datum"].strftime("%d.%m.%Y.") if pd.notnull(z["datum"]) else "-")
+            upisi_u_celiju(ws, tren_r, 2, z["vrsta"])
+            upisi_u_celiju(ws, tren_r, 3, str(z["broj"]))
+            upisi_u_celiju(ws, tren_r, 4, str(z["naziv"]))
     else:
-        ws.cell(row=prvi_red_e, column=1).value = "N/P"
+        upisi_u_celiju(ws, prvi_red_e, 1, "N/P")
+
 
     izlaz = io.BytesIO()
     wb.save(izlaz)
