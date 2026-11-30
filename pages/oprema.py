@@ -543,6 +543,15 @@ try:
                         n_napomena = st.text_input("Napomena:")
 
                         if st.form_submit_button("💾 Sačuvaj novi aparat", type="primary"):
+                                                    col_sub1, col_sub2 = st.columns(2)
+                        sacuvaj_novi = col_sub1.form_submit_button("💾 Sačuvaj novi aparat", type="primary", use_container_width=True)
+                        otkazi_novi = col_sub2.form_submit_button("❌ Otkaži", use_container_width=True)
+
+                        if otkazi_novi:
+                            st.session_state["prikazi_dodaj_ap"] = False
+                            st.rerun()
+
+                        if sacuvaj_novi:
                             if not n_inv.strip():
                                 st.error("Inventarni broj je obavezan!")
                             else:
@@ -554,6 +563,8 @@ try:
                                     st.session_state["prikazi_dodaj_ap"] = False
                                     st.success(f"Aparat {n_inv} uspešno dodat!")
                                     st.rerun()
+
+
 
                 if st.session_state["prikazi_izmeni_ap"]:
                     svi_ap_lista = df_raw.to_dict(orient="records")
@@ -589,6 +600,27 @@ try:
                         e_napomena = st.text_input("Napomena:", value=str(stari.get("napomena") or ""))
 
                         if st.form_submit_button("💾 Sačuvaj izmene aparata", type="primary"):
+                        potvrdi_brisanje_ap = st.checkbox(f"⚠️ Potvrđujem trajno brisanje aparata {stari.get('inventarni_broj')} iz baze")
+                        col_ed1, col_ed2, col_ed3 = st.columns(3)
+                        sacuvaj_izmenu = col_ed1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
+                        otkazi_izmenu = col_ed2.form_submit_button("❌ Otkaži", use_container_width=True)
+                        obrisi_aparat = col_ed3.form_submit_button("🗑️ Obriši iz baze", use_container_width=True)
+
+                        if otkazi_izmenu:
+                            st.session_state["prikazi_izmeni_ap"] = False
+                            st.rerun()
+
+                        if obrisi_aparat:
+                            if not potvrdi_brisanje_ap:
+                                st.warning("⚠️ Prvo štikliraj kvačicu iznad za potvrdu brisanja!")
+                            else:
+                                ok = execute_db("DELETE FROM oprema WHERE id = %s", (int(stari.get("id")),))
+                                if ok:
+                                    st.session_state["prikazi_izmeni_ap"] = False
+                                    st.success(f"Aparat {stari.get('inventarni_broj')} je obrisan iz baze!")
+                                    st.rerun()
+
+                        if sacuvaj_izmenu:
                             ok = execute_db(
                                 "UPDATE oprema SET inventarni_broj=%s, sektor=%s, vrsta_opreme=%s, proizvodjac=%s, naziv_proizvodjac=%s, seriski_broj=%s, trenutni_radnik=%s, zadnja_lokacija=%s, period_provere=%s, vazi_do=%s, status=%s, napomena=%s WHERE id=%s",
                                 (e_inv.strip(), e_sektor, e_vrsta, e_proizv, e_model, e_serijski, e_radnik, e_lokacija, e_period, e_vazi, e_status, e_napomena, int(stari.get("id")))
@@ -597,6 +629,18 @@ try:
                                 st.session_state["prikazi_izmeni_ap"] = False
                                 st.success(f"Izmene za aparat {e_inv} su sačuvane!")
                                 st.rerun()
+
+
+                        if sacuvaj_izmenu:
+                            ok = execute_db(
+                                "UPDATE oprema SET inventarni_broj=%s, sektor=%s, vrsta_opreme=%s, proizvodjac=%s, naziv_proizvodjac=%s, seriski_broj=%s, trenutni_radnik=%s, zadnja_lokacija=%s, period_provere=%s, vazi_do=%s, status=%s, napomena=%s WHERE id=%s",
+                                (e_inv.strip(), e_sektor, e_vrsta, e_proizv, e_model, e_serijski, e_radnik, e_lokacija, e_period, e_vazi, e_status, e_napomena, int(stari.get("id")))
+                            )
+                            if ok:
+                                st.session_state["prikazi_izmeni_ap"] = False
+                                st.success(f"Izmene za aparat {e_inv} su sačuvane!")
+                                st.rerun()
+
 
     else:
         df_raw = run_query(f"SELECT * FROM {izabrana_tabela}")
@@ -733,7 +777,16 @@ try:
 
                                 prilozeni_fajl = st.file_uploader("Priloži dokument (PDF, JPG, PNG):", type=["pdf", "jpg", "jpeg", "png"])
 
-                                if st.form_submit_button(f"💾 Sačuvaj {nasl}", type="primary"):
+                                col_ns1, col_ns2 = st.columns(2)
+                                sacuvaj_novi_z = col_ns1.form_submit_button(f"💾 Sačuvaj {nasl}", type="primary", use_container_width=True)
+                                otkazi_novi_z = col_ns2.form_submit_button("❌ Otkaži", use_container_width=True)
+
+                                if otkazi_novi_z:
+                                    st.session_state[kljuc_forma] = False
+                                    st.rerun()
+
+                                if sacuvaj_novi_z:
+
                                     naziv_fajla_db = None
                                     if prilozeni_fajl is not None:
                                         _, ekst = os.path.splitext(prilozeni_fajl.name)
@@ -807,6 +860,27 @@ try:
                                 novi_fajl_edit = st.file_uploader("Zameni dokument (opciono - ostavi prazno ako zadržavaš stari):", type=["pdf", "jpg", "jpeg", "png"])
 
                                 if st.form_submit_button("💾 Sačuvaj izmene zapisa", type="primary"):
+                                                                potvrdi_brisanje_z = st.checkbox(f"⚠️ Potvrđujem trajno brisanje zapisa ID {stari_z.get('id')} iz baze")
+                                col_ez1, col_ez2, col_ez3 = st.columns(3)
+                                sacuvaj_edit_z = col_ez1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
+                                otkazi_edit_z = col_ez2.form_submit_button("❌ Otkaži", use_container_width=True)
+                                obrisi_edit_z = col_ez3.form_submit_button("🗑️ Obriši iz baze", use_container_width=True)
+
+                                if otkazi_edit_z:
+                                    st.session_state[kljuc_edit] = False
+                                    st.rerun()
+
+                                if obrisi_edit_z:
+                                    if not potvrdi_brisanje_z:
+                                        st.warning("⚠️ Prvo štikliraj kvačicu iznad za potvrdu brisanja!")
+                                    else:
+                                        ok = execute_db(f"DELETE FROM {tab_ime} WHERE id = %s", (int(stari_z.get("id")),))
+                                        if ok:
+                                            st.session_state[kljuc_edit] = False
+                                            st.success("Zapis je obrisan iz baze!")
+                                            st.rerun()
+
+                                if sacuvaj_edit_z:
                                     ime_dok_db = stari_z.get("naziv_dokumenta")
                                     if novi_fajl_edit is not None:
                                         _, ekst = os.path.splitext(novi_fajl_edit.name)
@@ -837,6 +911,7 @@ try:
                                     st.session_state[kljuc_edit] = False
                                     st.success("Zapis uspešno izmenjen!")
                                     st.rerun()
+
 
 
             with t4:
