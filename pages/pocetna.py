@@ -64,8 +64,6 @@ with c4:
         st.info("Stranica 'Procedure' je u pripremi.")
 with c5:
     if st.button("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", use_container_width=True):
-        with c5:
-    if st.button("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", use_container_width=True):
         st.switch_page("pages/uputstva.py")
 
 with c6:
