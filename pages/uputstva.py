@@ -26,8 +26,7 @@ ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
     st.switch_page("pages/pocetna.py")
-if st.sidebar.button("⚙️ Oprema", use_container_width=True):
-    st.switch_page("pages/oprema.py")
+
 
 execute_db("""
     CREATE TABLE IF NOT EXISTS uputstva_aparata (
@@ -177,10 +176,10 @@ if pretraga_tekst:
         df_filtrirano.astype(str).apply(lambda x: x.str.lower().str.contains(pretraga_tekst, na=False)).any(axis=1)
     ]
 
-# Priprema tabele za prikaz (bez kolone id)
+# Priprema tabele za prikaz (bez kolone id i datuma dodavanja)
 df_prikaz = df_filtrirano.copy()
-if "id" in df_prikaz.columns:
-    df_prikaz = df_prikaz.drop(columns=["id"])
+kolone_za_izbaciti = ["id", "datum_unosa", "datum_dodavanja", "datum"]
+df_prikaz = df_prikaz.drop(columns=[c for c in kolone_za_izbaciti if c in df_prikaz.columns])
 
 kolona_fajl = "naziv_fajla" if "naziv_fajla" in df_prikaz.columns else ("naziv_uputstva" if "naziv_uputstva" in df_prikaz.columns else None)
 kolona_link = "link_dokumenta" if "link_dokumenta" in df_prikaz.columns else ("link_uputstva" if "link_uputstva" in df_prikaz.columns else None)
@@ -188,25 +187,18 @@ kolona_link = "link_dokumenta" if "link_dokumenta" in df_prikaz.columns else ("l
 kolone_config = {}
 
 if kolona_fajl and kolona_link:
-    # U kolonu naziv_fajla upisujemo link za pregled, a kroz display_text_regex prikazujemo samo tekst naziva
-    def napravi_pregled_url(row):
-        url = str(row.get(kolona_link, "")).strip()
-        tekst = str(row.get(kolona_fajl, "Pregledaj")).strip()
-        if url.startswith("http"):
-            sep = "&" if "?" in url else "?"
-            return f"{url}{sep}naziv_prikaz={tekst}"
-        return tekst
-
-    df_prikaz[kolona_fajl] = df_prikaz.apply(napravi_pregled_url, axis=1)
+    df_prikaz[kolona_fajl] = df_prikaz[kolona_link].apply(
+        lambda u: str(u).strip() if str(u).strip().startswith("http") else ""
+    )
     df_prikaz[kolona_link] = df_prikaz[kolona_link].apply(napravi_download_link)
 
     kolone_config[kolona_fajl] = st.column_config.LinkColumn(
-        "naziv_fajla (Pregled)",
-        display_text=r"naziv_prikaz=(.*)$"
+        "Pregled",
+        display_text="👁️"
     )
     kolone_config[kolona_link] = st.column_config.LinkColumn(
-        "link_dokumenta (Download)",
-        display_text="⬇️ Preuzmi"
+        "Download",
+        display_text="⬇️"
     )
 
 st.subheader(f"📖 Uputstva ({len(df_prikaz)})")
