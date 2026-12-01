@@ -161,7 +161,7 @@ if df_up.empty:
 
 vrste_sa_uputstvima = sorted(df_up['naziv_proizvodjac'].dropna().unique().tolist())
 
-col_f1, col_f2 = st.columns()
+col_f1, col_f2 = st.columns(2)
 izbor_filter_vrste = col_f1.selectbox(
     "🔍 Filtriraj po vrsti aparata:",
     ["Sve vrste aparata"] + vrste_sa_uputstvima
