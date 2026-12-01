@@ -5,7 +5,7 @@ import re
 from datetime import datetime
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
+from googleapiclient.http import MediaIoBaseUpload
 from db_utils import run_query, execute_db
 
 st.set_page_config(page_title="Tehnička Uputstva - BV Sistem", layout="wide")
@@ -33,8 +33,8 @@ execute_db("""
     CREATE TABLE IF NOT EXISTS uputstva_aparata (
         id INT AUTO_INCREMENT PRIMARY KEY,
         naziv_proizvodjac VARCHAR(255),
-        naziv_uputstva VARCHAR(255),
-        link_uputstva TEXT,
+        naziv_fajla VARCHAR(255),
+        link_dokumenta TEXT,
         datum_unosa VARCHAR(50),
         uneo VARCHAR(150)
     )
@@ -85,16 +85,11 @@ def izvuci_file_id(link):
     m2 = re.search(r'id=([a-zA-Z0-9_-]+)', str(link))
     return m2.group(1) if m2 else None
 
-def preuzmi_fajl_sa_drivea(file_id):
-    service = get_drive_service()
-    meta = service.files().get(fileId=file_id, fields="name, mimeType").execute()
-    request = service.files().get_media(fileId=file_id)
-    fh = io.BytesIO()
-    downloader = MediaIoBaseDownload(fh, request)
-    done = False
-    while not done:
-        _, done = downloader.next_chunk()
-    return fh.getvalue(), meta.get("name", "uputstvo.pdf"), meta.get("mimeType", "application/octet-stream")
+def napravi_download_link(link):
+    file_id = izvuci_file_id(link)
+    if file_id:
+        return f"https://google.com{file_id}"
+    return str(link) if link else ""
 st.title("📖 Tehnička i radna uputstva za aparate")
 
 df_up = run_query("SELECT * FROM uputstva_aparata ORDER BY naziv_proizvodjac ASC, id DESC")
@@ -124,7 +119,7 @@ if is_admin:
             )
             nova_vrsta = c2.text_input("Ili upiši novu vrstu / model aparata (ako nije na listi):")
 
-            naziv_dok = st.text_input("Naziv dokumenta / uputstva * (npr. Korisničko uputstvo SRB, Kalibracija, Servisni priručnik):")
+            naziv_dok = st.text_input("Naziv fajla / uputstva * (npr. Korisničko uputstvo SRB, Kalibracija, Servisni priručnik):")
             fajl_up = st.file_uploader("Izaberi fajl uputstva * (PDF, DOCX, XLSX, JPG, PNG):", type=["pdf", "docx", "doc", "xlsx", "xls", "jpg", "jpeg", "png"])
 
             b1, b2 = st.columns(2)
@@ -140,7 +135,7 @@ if is_admin:
                 if not konacna_vrsta:
                     st.error("Moraš izabrati postojeću vrstu aparata ili upisati novu!")
                 elif not naziv_dok.strip():
-                    st.error("Naziv uputstva je obavezan!")
+                    st.error("Naziv fajla je obavezan!")
                 elif fajl_up is None:
                     st.error("Moraš priložiti fajl uputstva!")
                 else:
@@ -149,7 +144,7 @@ if is_admin:
                             drive_link = upload_uputstvo_na_drive(fajl_up, konacna_vrsta, naziv_dok.strip())
                             danas = datetime.now().strftime("%d.%m.%Y.")
                             ok = execute_db(
-                                "INSERT INTO uputstva_aparata (naziv_proizvodjac, naziv_uputstva, link_uputstva, datum_unosa, uneo) VALUES (%s, %s, %s, %s, %s)",
+                                "INSERT INTO uputstva_aparata (naziv_proizvodjac, naziv_fajla, link_dokumenta, datum_unosa, uneo) VALUES (%s, %s, %s, %s, %s)",
                                 (konacna_vrsta, naziv_dok.strip(), drive_link, danas, ime_korisnika)
                             )
                             if ok:
@@ -166,22 +161,12 @@ if df_up.empty:
 
 vrste_sa_uputstvima = sorted(df_up['naziv_proizvodjac'].dropna().unique().tolist())
 
-st.subheader(f"📋 Vrste aparata sa dostupnim uputstvima ({len(vrste_sa_uputstvima)})")
-
-pregled_vrsta = (
-    df_up.groupby('naziv_proizvodjac', dropna=False)
-    .size()
-    .reset_index(name='Broj uputstava')
-    .rename(columns={'naziv_proizvodjac': 'Vrsta / Model aparata'})
-)
-st.dataframe(pregled_vrsta, use_container_width=True, hide_index=True)
-
-col_f1, col_f2 = st.columns([2, 2])
+col_f1, col_f2 = st.columns()
 izbor_filter_vrste = col_f1.selectbox(
     "🔍 Filtriraj po vrsti aparata:",
     ["Sve vrste aparata"] + vrste_sa_uputstvima
 )
-pretraga_tekst = col_f2.text_input("🔎 Pretraži po nazivu uputstva ili bilo kojoj koloni:", "").strip().lower()
+pretraga_tekst = col_f2.text_input("🔎 Pretraži uputstva:", "").strip().lower()
 
 df_filtrirano = df_up.copy()
 if izbor_filter_vrste != "Sve vrste aparata":
@@ -192,77 +177,43 @@ if pretraga_tekst:
         df_filtrirano.astype(str).apply(lambda x: x.str.lower().str.contains(pretraga_tekst, na=False)).any(axis=1)
     ]
 
-st.subheader(f"🗂️ Kompletna lista uputstava ({len(df_filtrirano)})")
+# Priprema tabele za prikaz (bez kolone id)
+df_prikaz = df_filtrirano.copy()
+if "id" in df_prikaz.columns:
+    df_prikaz = df_prikaz.drop(columns=["id"])
+
+kolona_fajl = "naziv_fajla" if "naziv_fajla" in df_prikaz.columns else ("naziv_uputstva" if "naziv_uputstva" in df_prikaz.columns else None)
+kolona_link = "link_dokumenta" if "link_dokumenta" in df_prikaz.columns else ("link_uputstva" if "link_uputstva" in df_prikaz.columns else None)
 
 kolone_config = {}
-if "link_uputstva" in df_filtrirano.columns:
-    kolone_config["link_uputstva"] = st.column_config.LinkColumn("Link ka dokumentu", display_text="🌐 Otvori na Drive-u")
+
+if kolona_fajl and kolona_link:
+    # U kolonu naziv_fajla upisujemo link za pregled, a kroz display_text_regex prikazujemo samo tekst naziva
+    def napravi_pregled_url(row):
+        url = str(row.get(kolona_link, "")).strip()
+        tekst = str(row.get(kolona_fajl, "Pregledaj")).strip()
+        if url.startswith("http"):
+            sep = "&" if "?" in url else "?"
+            return f"{url}{sep}naziv_prikaz={tekst}"
+        return tekst
+
+    df_prikaz[kolona_fajl] = df_prikaz.apply(napravi_pregled_url, axis=1)
+    df_prikaz[kolona_link] = df_prikaz[kolona_link].apply(napravi_download_link)
+
+    kolone_config[kolona_fajl] = st.column_config.LinkColumn(
+        "naziv_fajla (Pregled)",
+        display_text=r"naziv_prikaz=(.*)$"
+    )
+    kolone_config[kolona_link] = st.column_config.LinkColumn(
+        "link_dokumenta (Download)",
+        display_text="⬇️ Preuzmi"
+    )
+
+st.subheader(f"📖 Uputstva ({len(df_prikaz)})")
 
 st.dataframe(
-    df_filtrirano,
+    df_prikaz,
     use_container_width=True,
     hide_index=True,
     column_config=kolone_config
 )
-
-st.subheader("👁️ Pregled i preuzimanje pojedinačnog uputstva")
-
-for idx, red in df_filtrirano.iterrows():
-    vrsta = red.get('naziv_proizvodjac', 'Nepoznato')
-    naziv = red.get('naziv_uputstva', 'Uputstvo')
-    link = red.get('link_uputstva', '')
-    datum = red.get('datum_unosa', '')
-    uneo = red.get('uneo', '')
-    red_id = red.get('id')
-
-    with st.container(border=True):
-        c_info, c_view, c_dl, c_del = st.columns([4, 1.5, 1.8, 1.2] if is_admin else [4.5, 1.8, 2.2, 0.1])
-        with c_info:
-            st.markdown(f"**{vrsta}** — {naziv}")
-            detalji = []
-            if datum:
-                detalji.append(f"Datum: {datum}")
-            if uneo:
-                detalji.append(f"Uneo: {uneo}")
-            if detalji:
-                st.caption(" | ".join(detalji))
-
-        with c_view:
-            if link and str(link).startswith("http"):
-                st.link_button("👁️ Pregledaj", str(link), use_container_width=True)
-            else:
-                st.caption("Nema linka")
-
-        with c_dl:
-            file_id = izvuci_file_id(link)
-            if file_id:
-                dl_key = f"dl_ready_{red_id}_{idx}"
-                if dl_key not in st.session_state:
-                    if st.button("⬇️ Pripremi skidanje", key=f"prep_{red_id}_{idx}", use_container_width=True):
-                        try:
-                            with st.spinner("Preuzimanje sa Drive-a..."):
-                                bajtovi, ime_f, mime_t = preuzmi_fajl_sa_drivea(file_id)
-                                st.session_state[dl_key] = (bajtovi, ime_f, mime_t)
-                                st.rerun()
-                        except Exception as e:
-                            st.error(f"Greška: {e}")
-                else:
-                    bajtovi, ime_f, mime_t = st.session_state[dl_key]
-                    st.download_button(
-                        label="💾 Preuzmi fajl",
-                        data=bajtovi,
-                        file_name=ime_f,
-                        mime=mime_t,
-                        key=f"save_{red_id}_{idx}",
-                        type="primary",
-                        use_container_width=True
-                    )
-            elif link and str(link).startswith("http"):
-                st.link_button("⬇️ Preuzmi", str(link), use_container_width=True)
-
-        if is_admin:
-            with c_del:
-                if st.button("🗑️ Obriši", key=f"del_up_{red_id}_{idx}", use_container_width=True):
-                    if execute_db("DELETE FROM uputstva_aparata WHERE id = %s", (int(red_id),)):
-                        st.success("Uputstvo je obrisano iz evidencije.")
-                        st.rerun()
