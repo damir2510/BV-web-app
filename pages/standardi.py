@@ -2,7 +2,10 @@ import streamlit as st
 import pandas as pd
 import io
 import re
-from google.oauth2 import service_account
+import os
+import json
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
 from db_utils import run_query, execute_db
@@ -30,14 +33,18 @@ kolone_check = run_query("SHOW COLUMNS FROM Dokumenti LIKE 'Link_dokumenta'")
 if kolone_check.empty:
     execute_db("ALTER TABLE Dokumenti ADD COLUMN Link_dokumenta TEXT")
 
-ROOT_DRIVE_FOLDER_ID = "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P"
+GLAVNI_DRIVE_FOLDER_ID = os.getenv("GLAVNI_DRIVE_FOLDER_ID", "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P")
+SCOPES = ["https://www." + "googleapis." + "com/auth/drive"]
 
 def get_drive_service():
-    creds_dict = dict(st.secrets["gcp_service_account"])
-    creds = service_account.Credentials.from_service_account_info(
-        creds_dict, scopes=['https://googleapis.com']
-    )
-    return build('drive', 'v3', credentials=creds)
+    token_json_str = os.getenv("GOOGLE_TOKEN_JSON", "").strip()
+    if not token_json_str:
+        return None
+    info = json.loads(token_json_str)
+    creds = Credentials.from_authorized_user_info(info, SCOPES)
+    if creds and creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+    return build("drive", "v3", credentials=creds)
 
 def odredi_ciljni_folder_i_dozvole(vrsta_dokumenta):
     v = str(vrsta_dokumenta).strip().lower()
@@ -53,20 +60,26 @@ def odredi_ciljni_folder_i_dozvole(vrsta_dokumenta):
         return "Standardi", False
 
 def get_or_create_folder(service, folder_name):
-    query = f"name='{folder_name}' and '{ROOT_DRIVE_FOLDER_ID}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
-    res = service.files().list(q=query, fields="files(id)").execute().get('files', [])
+    query = (
+        f"name = '{folder_name}' and '{GLAVNI_DRIVE_FOLDER_ID}' in parents "
+        f"and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+    )
+    res = service.files().list(q=query, fields="files(id)").execute().get("files", [])
     if res:
-        return res[0]['id']
+        return next(iter(res)).get("id")
     meta = {
-        'name': folder_name,
-        'mimeType': 'application/vnd.google-apps.folder',
-        'parents': [ROOT_DRIVE_FOLDER_ID]
+        "name": folder_name,
+        "mimeType": "application/vnd.google-apps.folder",
+        "parents": [GLAVNI_DRIVE_FOLDER_ID]
     }
-    folder = service.files().create(body=meta, fields='id').execute()
-    return folder.get('id')
+    folder = service.files().create(body=meta, fields="id").execute()
+    return folder.get("id")
 
 def upload_dokument_na_drive(uploaded_file, vrsta_dok, broj_ime, naziv_dok=""):
     service = get_drive_service()
+    if not service:
+        raise RuntimeError("GOOGLE_TOKEN_JSON nije podešen na Railway-u.")
+
     folder_naziv, dozvoljen_download = odredi_ciljni_folder_i_dozvole(vrsta_dok)
     folder_id = get_or_create_folder(service, folder_naziv)
 
@@ -76,14 +89,18 @@ def upload_dokument_na_drive(uploaded_file, vrsta_dok, broj_ime, naziv_dok=""):
     ime_fajla = f"{cist_broj}_{cist_naziv}.{ekst}" if cist_naziv else f"{cist_broj}.{ekst}"
 
     file_metadata = {
-        'name': ime_fajla,
-        'parents': [folder_id],
-        'copyRequiresWriterPermission': not dozvoljen_download
+        "name": ime_fajla,
+        "parents": [folder_id],
+        "copyRequiresWriterPermission": not dozvoljen_download
     }
-    media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getvalue()), mimetype=uploaded_file.type, resumable=True)
-    fajl = service.files().create(body=file_metadata, media_body=media, fields='id, webViewLink').execute()
-    service.permissions().create(fileId=fajl['id'], body={'type': 'anyone', 'role': 'reader'}).execute()
-    return fajl.get('webViewLink')
+    media = MediaIoBaseUpload(
+        io.BytesIO(uploaded_file.getvalue()),
+        mimetype=uploaded_file.type or "application/octet-stream",
+        resumable=False
+    )
+    fajl = service.files().create(body=file_metadata, media_body=media, fields="id, webViewLink").execute()
+    service.permissions().create(fileId=fajl["id"], body={"type": "anyone", "role": "reader"}).execute()
+    return fajl.get("webViewLink")
 
 def izvuci_file_id(link):
     if not link:
