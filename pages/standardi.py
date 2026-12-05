@@ -189,7 +189,7 @@ if is_admin:
             st.markdown(f"#### {'✏️ Izmena dokumenta' if postojeci_red is not None else '📥 Unos novog dokumenta'}")
 
             r1_c1, r1_c2, r1_c3 = st.columns([1.5, 1.5, 2.5])
-            vrste_predlozi = ["Standard", "Pravilnik", "Asocijacije", "Uputstvo"]
+            vrste_predlozi = ["Standard", "Pravilnik", "Asocijacije", "Uputstvo", "Procedura"]
             if not df_dok.empty and "Vrsta_dokumenta" in df_dok.columns:
                 for v in df_dok["Vrsta_dokumenta"].dropna().unique():
                     if str(v).strip() and str(v).strip() not in vrste_predlozi:
