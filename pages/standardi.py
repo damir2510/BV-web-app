@@ -61,7 +61,7 @@ def get_or_create_folder(service, folder_name):
     folder = service.files().create(body=meta, fields='id').execute()
     return folder.get('id')
 
-def upload_dokument_na_drive(uploaded_file, vrsta_dok, broj_ime, naziv_dok):
+def upload_dokument_na_drive(uploaded_file, vrsta_dok, broj_ime, naziv_dok=""):
     service = get_drive_service()
     folder_naziv, dozvoljen_download = odredi_ciljni_folder_i_dozvole(vrsta_dok)
     folder_id = get_or_create_folder(service, folder_naziv)
@@ -69,7 +69,7 @@ def upload_dokument_na_drive(uploaded_file, vrsta_dok, broj_ime, naziv_dok):
     cist_broj = re.sub(r'[^a-zA-Z0-9_-]', '_', str(broj_ime).strip())
     cist_naziv = re.sub(r'[^a-zA-Z0-9_-]', '_', str(naziv_dok).strip())[:50]
     ekst = uploaded_file.name.split('.')[-1] if '.' in uploaded_file.name else 'pdf'
-    ime_fajla = f"{cist_broj}_{cist_naziv}.{ekst}"
+    ime_fajla = f"{cist_broj}_{cist_naziv}.{ekst}" if cist_naziv else f"{cist_broj}.{ekst}"
 
     file_metadata = {
         'name': ime_fajla,
@@ -110,25 +110,6 @@ df_dok = run_query("SELECT * FROM Dokumenti ORDER BY id DESC")
 df_kul = run_query("SELECT * FROM Kulture ORDER BY Naziv_kulture ASC")
 df_dk = run_query("SELECT * FROM Dokumenti_Kulture")
 
-for key in ["f_kultura_naziv", "f_primena"]:
-    if key not in st.session_state:
-        st.session_state[key] = "Sve"
-if "slobodna_pretraga_txt" not in st.session_state:
-    st.session_state["slobodna_pretraga_txt"] = ""
-
-def reset_filter(k):
-    st.session_state[k] = "Sve"
-
-def reset_all_filters():
-    st.session_state["f_kultura_naziv"] = "Sve"
-    st.session_state["f_primena"] = "Sve"
-    st.session_state["slobodna_pretraga_txt"] = ""
-
-def on_slobodna_pretraga_change():
-    if st.session_state["slobodna_pretraga_txt"].strip():
-        st.session_state["f_kultura_naziv"] = "Sve"
-        st.session_state["f_primena"] = "Sve"
-
 dok_kulture_mapa = {}
 if not df_dk.empty and "dokument_id" in df_dk.columns:
     for dok_id, grupa in df_dk.groupby("dokument_id"):
@@ -144,34 +125,19 @@ if not df_dok.empty:
     df_dok["Povezane_Kulture"] = df_dok["id"].apply(lambda x: dok_kulture_mapa.get(int(x), []))
     df_dok["Norm_Sve"] = df_dok.apply(
         lambda r: normalizuj_tekst(
-            f"{r.get('Broj_Ime', '')} {r.get('Naziv', '')} {' '.join(r['Povezane_Kulture'])} {r.get('Primena', '')} {r.get('Obim', '')} {r.get('Opis_svrha', '')}"
+            f"{r.get('Vrsta_dokumenta', '')} {r.get('Broj_Ime', '')} {r.get('Naziv', '')} {' '.join(r['Povezane_Kulture'])} {r.get('Primena', '')} {r.get('Obim', '')} {r.get('Verzija', '')} {r.get('Vazeci_Nevazeci', '')} {r.get('Akreditovan', '')} {r.get('Opis_svrha', '')} {r.get('Napomena', '')}"
         ),
         axis=1
     )
 
-def primeni_ostale_filtere(df_ulaz, izuzmi_filter):
-    if df_ulaz.empty:
-        return df_ulaz
-    res = df_ulaz.copy()
-    if izuzmi_filter != "f_kultura_naziv" and st.session_state["f_kultura_naziv"] != "Sve":
-        izbor = st.session_state["f_kultura_naziv"]
-        if izbor.startswith("🌾 Kultura: "):
-            k_trazeno = izbor.replace("🌾 Kultura: ", "", 1)
-            res = res[res["Povezane_Kulture"].apply(lambda lst: k_trazeno in lst)]
-        elif izbor.startswith("🔖 Dokument: "):
-            d_trazeno = izbor.replace("🔖 Dokument: ", "", 1)
-            res = res[res["Broj_i_Naziv"] == d_trazeno]
-    if izuzmi_filter != "f_primena" and st.session_state["f_primena"] != "Sve":
-        res = res[res["Primena"].fillna("").astype(str) == st.session_state["f_primena"]]
-    return res
 if is_admin:
     if "prikazi_formu_standard" not in st.session_state:
         st.session_state["prikazi_formu_standard"] = False
     if "edit_standard_id" not in st.session_state:
         st.session_state["edit_standard_id"] = None
 
-    c_adm1, c_adm2 = st.columns([1.6, 4])
-    if c_adm1.button("➕ Dodaj novi dokument / standard", type="primary", use_container_width=True):
+    c_adm1, c_adm2 = st.columns([1.8, 4])
+    if c_adm1.button("➕ Dodaj novi dokument pojedinačno", type="primary", use_container_width=True):
         st.session_state["edit_standard_id"] = None
         st.session_state["prikazi_formu_standard"] = not st.session_state["prikazi_formu_standard"]
 
@@ -190,8 +156,7 @@ if is_admin:
         postojece_primena_lista = sorted([str(x).strip() for x in df_dok["Primena"].dropna().unique() if str(x).strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
 
         with st.form("forma_standard_sve_tabele"):
-            st.markdown(f"#### {'✏️ Izmena dokumenta' if postojeci_red is not None else '📥 Unos novog dokumenta (Standard / Pravilnik / Asocijacija)'}")
-            st.caption("📁 **Standardi** -> folder *Standardi* (samo pregled) | **Pravilnici** -> folder *Pravilnici* (pregled + download) | **Asocijacije** -> folder *Asocijacije* (pregled + download)")
+            st.markdown(f"#### {'✏️ Izmena dokumenta' if postojeci_red is not None else '📥 Unos novog dokumenta'}")
 
             r1_c1, r1_c2, r1_c3 = st.columns([1.5, 1.5, 2.5])
             vrste_predlozi = ["Standard", "Pravilnik", "Asocijacije"]
@@ -233,22 +198,21 @@ if is_admin:
             primena_nova = r2_c4.text_input("Ili upiši novu primenu:", value="" if idx_primena > 0 else trenutna_primena)
 
             r3_c1, r3_c2 = st.columns([1.5, 3.5])
-            akr_opcije = ["Akreditovano", "Nije akreditovano"]
+            akr_opcije = ["Akreditovano", "Nisu akreditovani"]
             trenutni_akr = str(postojeci_red["Akreditovan"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Akreditovan"]) else "Akreditovano"
-            if trenutni_akr.lower() == "neakreditovano":
-                trenutni_akr = "Nije akreditovano"
+            if trenutni_akr.lower() in ("neakreditovano", "nije akreditovano"):
+                trenutni_akr = "Nisu akreditovani"
             if trenutni_akr not in akr_opcije and trenutni_akr:
                 akr_opcije.append(trenutni_akr)
             akr_val = r3_c1.selectbox("Akreditacija:", akr_opcije, index=akr_opcije.index(trenutni_akr) if trenutni_akr in akr_opcije else 0)
             napomena_val = r3_c2.text_input("Napomena (opciono):", value=str(postojeci_red["Napomena"]) if postojeci_red is not None and pd.notna(postojeci_red["Napomena"]) else "")
 
-            opis_val = st.text_area("Opis i svrha dokumenta (Opis_svrha) *:", value=str(postojeci_red["Opis_svrha"]) if postojeci_red is not None and pd.notna(postojeci_red["Opis_svrha"]) else "", height=80)
+            opis_val = st.text_area("Opis i svrha dokumenta (Opis_svrha):", value=str(postojeci_red["Opis_svrha"]) if postojeci_red is not None and pd.notna(postojeci_red["Opis_svrha"]) else "", height=80)
 
             trenutni_link = str(postojeci_red["Link_dokumenta"]).strip() if postojeci_red is not None and "Link_dokumenta" in postojeci_red and pd.notna(postojeci_red["Link_dokumenta"]) else ""
             f_c1, f_c2 = st.columns([2.5, 2.5])
-            novi_fajl = f_c1.file_uploader("Priloži dokument (PDF, DOC, DOCX, XLS, XLSX):", type=["pdf", "doc", "docx", "xls", "xlsx"])
-            rucni_link = f_c2.text_input("Ili ostavi/nalepi postojeći Google Drive link:", value=trenutni_link)
-
+            novi_fajl = f_c1.file_uploader("Prevuci ili izaberi fajl (ima prednost nad linkom):", type=["pdf", "doc", "docx", "xls", "xlsx"])
+            rucni_link = f_c2.text_input("Postojeći / ručni Google Drive link:", value=trenutni_link)
             st.markdown("**🌾 Povezivanje sa kulturama (tabela `Kulture` i `Dokumenti_Kulture`)**")
             sve_kulture_lista = df_kul["Naziv_kulture"].dropna().unique().tolist() if not df_kul.empty else []
             default_kul = [k for k in postojece_kulture_dok if k in sve_kulture_lista]
@@ -259,8 +223,9 @@ if is_admin:
             nova_kultura_kat = k_c3.text_input("Kategorija / obim nove kulture:")
 
             b_save, b_cancel = st.columns(2)
-            sacuvaj_std = b_save.form_submit_button("💾 Sačuvaj dokument i poveži tabele", type="primary", use_container_width=True)
+            sacuvaj_std = b_save.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
             otkazi_std = b_cancel.form_submit_button("❌ Otkaži", use_container_width=True)
+
             if otkazi_std:
                 st.session_state["prikazi_formu_standard"] = False
                 st.session_state["edit_standard_id"] = None
@@ -273,6 +238,7 @@ if is_admin:
                 if not vrsta_val.strip() or not broj_val.strip() or not naziv_val.strip():
                     st.error("Polja Vrsta dokumenta, Broj/Oznaka i Naziv su obavezna!")
                 else:
+                    # Ako je prevučen fajl, on uvek ima prednost i zamenjuje link
                     konacni_link = rucni_link.strip()
                     if novi_fajl is not None:
                         with st.spinner("Otpremanje dokumenta na Google Drive..."):
@@ -344,64 +310,57 @@ if is_admin:
                         st.rerun()
 
 st.markdown("---")
+opcije_primena = sorted([p for p in df_dok["Primena"].dropna().astype(str).unique() if p.strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
+
+c_pretraga, c_primena = st.columns([3, 1.5])
+sirov_upit = c_pretraga.text_input(
+    "🔎 Pretraga (kucaj po bilo kom kriterijumu, sa razmakom ili spojeno npr. 'psenica srps', 'srpsiso'...):",
+    ""
+).strip()
+izabrana_primena = c_primena.selectbox("🧪 Filter Primena:", ["Sve"] + opcije_primena)
+
 if df_dok.empty:
     st.info("Trenutno nema unetih dokumenata/standarda u bazi podataka.")
     st.stop()
 
-# Opcije za spojeni filter (Kultura + Broj i Naziv)
-sub_kn = primeni_ostale_filtere(df_dok, "f_kultura_naziv")
-kulture_opcije = [f"🌾 Kultura: {k}" for k in sorted(list({k for lst in sub_kn["Povezane_Kulture"] for k in lst}))]
-dokumenti_opcije = [f"🔖 Dokument: {n}" for n in sorted([n for n in sub_kn["Broj_i_Naziv"].dropna().astype(str).unique() if n.strip()])]
-opcije_spojeni = kulture_opcije + dokumenti_opcije
-if st.session_state["f_kultura_naziv"] != "Sve" and st.session_state["f_kultura_naziv"] not in opcije_spojeni:
-    opcije_spojeni.insert(0, st.session_state["f_kultura_naziv"])
+df_rez = df_dok.copy()
 
-# Opcije za filter Primena
-sub_p = primeni_ostale_filtere(df_dok, "f_primena")
-opcije_primena = sorted([p for p in sub_p["Primena"].dropna().astype(str).unique() if p.strip()])
-if st.session_state["f_primena"] != "Sve" and st.session_state["f_primena"] not in opcije_primena:
-    opcije_primena.insert(0, st.session_state["f_primena"])
+if izabrana_primena != "Sve":
+    df_rez = df_rez[df_rez["Primena"].fillna("").astype(str) == izabrana_primena]
 
-st.subheader("🔍 Pretraga i filtriranje")
-
-col_f1, col_f2 = st.columns(2)
-
-with col_f1:
-    f1_in, f1_btn = st.columns([8, 1])
-    f1_in.selectbox("🌾🔖 Kultura, broj ili naziv dokumenta:", ["Sve"] + opcije_spojeni, key="f_kultura_naziv")
-    f1_btn.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-    f1_btn.button("✖", key="clr_kn", help="Obriši filter Kultura / Dokument", on_click=reset_filter, args=("f_kultura_naziv",), use_container_width=True)
-
-with col_f2:
-    f2_in, f2_btn = st.columns([8, 1])
-    f2_in.selectbox("🧪 Primena:", ["Sve"] + opcije_primena, key="f_primena")
-    f2_btn.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-    f2_btn.button("✖", key="clr_p", help="Obriši filter Primena", on_click=reset_filter, args=("f_primena",), use_container_width=True)
-
-# Dugme za brisanje svih filtera odmah ispod filtera
-st.button("🔄 Obriši sve filtere", on_click=reset_all_filters)
-
-# Slobodna pretraga (automatski briše gornje filtere čim se nešto ukuca i prepoznaje npr. 'srpsiso')
-st.text_input(
-    "🔎 Slobodna pretraga (kucaj npr. 'srpsiso', 'SRPS ISO', kulturu, naziv... — automatski resetuje filtere):",
-    key="slobodna_pretraga_txt",
-    on_change=on_slobodna_pretraga_change
-)
-
-df_rez = primeni_ostale_filtere(df_dok, None)
-upit_slobodan = normalizuj_tekst(st.session_state["slobodna_pretraga_txt"])
-if upit_slobodan:
-    df_rez = df_rez[df_rez["Norm_Sve"].str.contains(upit_slobodan, na=False)]
+if sirov_upit:
+    delovi = [normalizuj_tekst(d) for d in sirov_upit.split() if normalizuj_tekst(d)]
+    if len(delovi) > 1:
+        maska = pd.Series(True, index=df_rez.index)
+        for deo in delovi:
+            maska = maska & df_rez["Norm_Sve"].str.contains(deo, na=False)
+        df_rez = df_rez[maska]
+    elif len(delovi) == 1:
+        jedan_pojam = delovi[0]
+        direktno = df_rez["Norm_Sve"].str.contains(jedan_pojam, na=False)
+        if direktno.any():
+            df_rez = df_rez[direktno]
+        else:
+            nasao_par = pd.Series(False, index=df_rez.index)
+            for i in range(3, len(jedan_pojam) - 2):
+                levi, desni = jedan_pojam[:i], jedan_pojam[i:]
+                nasao_par = nasao_par | (
+                    df_rez["Norm_Sve"].str.contains(levi, na=False) &
+                    df_rez["Norm_Sve"].str.contains(desni, na=False)
+                )
+            df_rez = df_rez[nasao_par]
 
 st.markdown("---")
 st.subheader(f"📋 Pronađeni dokumenti ({len(df_rez)})")
 
 if df_rez.empty:
-    st.warning("Nema dokumenata koji odgovaraju izabranim filterima.")
+    st.warning("Nema dokumenata koji odgovaraju pretrazi.")
 else:
     for _, red in df_rez.iterrows():
         dok_id = int(red["id"])
         vrsta = str(red["Vrsta_dokumenta"]) if pd.notna(red["Vrsta_dokumenta"]) else "-"
+        broj_raw = str(red["Broj_Ime"]).strip() if pd.notna(red["Broj_Ime"]) else ""
+        naziv_raw = str(red["Naziv"]).strip() if pd.notna(red["Naziv"]) else ""
         broj_naziv = str(red["Broj_i_Naziv"]) if pd.notna(red["Broj_i_Naziv"]) else "-"
         verzija = str(red["Verzija"]) if pd.notna(red["Verzija"]) and str(red["Verzija"]).strip() else "-"
         status = str(red["Vazeci_Nevazeci"]) if pd.notna(red["Vazeci_Nevazeci"]) and str(red["Vazeci_Nevazeci"]).strip() else "-"
@@ -415,7 +374,6 @@ else:
 
         _, dozvoljen_download = odredi_ciljni_folder_i_dozvole(vrsta)
 
-        # Zelena tačkica za važeći, crvena za nevažeći
         st_low = status.lower()
         if "nevažeć" in st_low or "nevazec" in st_low:
             status_prikaz = f"🔴 {status}"
@@ -424,10 +382,9 @@ else:
         else:
             status_prikaz = status
 
-        # Zelena slova za akreditovano, crvena slova za nije akreditovano
         akr_low = akreditovan_raw.lower()
-        if "nije" in akr_low or "ne" == akr_low or "neakredit" in akr_low:
-            tekst_akr = "Nije akreditovano" if "neakredit" in akr_low else akreditovan_raw
+        if "nisu" in akr_low or "nije" in akr_low or "ne" == akr_low or "neakredit" in akr_low:
+            tekst_akr = "Nisu akreditovani" if ("neakredit" in akr_low or "nije" in akr_low) else akreditovan_raw
             akr_prikaz = f"<span style='color:#d93025; font-weight:bold;'>{tekst_akr}</span>"
         elif "akredit" in akr_low or "da" == akr_low:
             akr_prikaz = f"<span style='color:#188038; font-weight:bold;'>{akreditovan_raw}</span>"
@@ -435,7 +392,7 @@ else:
             akr_prikaz = akreditovan_raw
 
         with st.container(border=True):
-            cols = st.columns([1.1, 2.5, 0.7, 1.0, 1.0, 1.1, 1.1, 1.2, 0.5] if is_admin else [1.1, 2.7, 0.7, 1.0, 1.1, 1.2, 1.1, 1.2])
+            cols = st.columns([1.0, 2.4, 0.7, 0.9, 1.0, 1.1, 1.1, 1.6, 0.5] if is_admin else [1.1, 2.7, 0.7, 1.0, 1.1, 1.2, 1.1, 1.2])
             cols[0].markdown(f"**Vrsta:**<br>{vrsta}", unsafe_allow_html=True)
             cols[1].markdown(f"**Broj i naziv:**<br>**{broj_naziv}**", unsafe_allow_html=True)
             cols[2].markdown(f"**Verzija:**<br>{verzija}", unsafe_allow_html=True)
@@ -446,14 +403,31 @@ else:
 
             with cols[7]:
                 if link_dok.startswith("http"):
-                    if dozvoljen_download:
+                    je_drive = "https://google.com" in link_dok or "https://google.com" in link_dok
+                    if dozvoljen_download and je_drive:
                         b_v, b_d = st.columns(2)
                         b_v.link_button("👁️", link_dok, help="Pregled dokumenta", use_container_width=True)
                         b_d.link_button("⬇️", napravi_download_link(link_dok), help="Preuzmi dokument", use_container_width=True)
                     else:
-                        st.link_button("👁️ Pregled", link_dok, help="Standard je dostupan samo za pregled", use_container_width=True)
+                        st.link_button("👁️ Pregled", link_dok, help="Otvori dokument / link", use_container_width=True)
                 else:
-                    st.caption("Nema fajla")
+                    if is_admin:
+                        brzi_fajl = st.file_uploader(
+                            "Prevuci fajl",
+                            type=["pdf", "doc", "docx", "xls", "xlsx"],
+                            key=f"drop_dok_{dok_id}",
+                            label_visibility="collapsed"
+                        )
+                        if brzi_fajl is not None:
+                            with st.spinner("Otpremanje..."):
+                                try:
+                                    novi_link = upload_dokument_na_drive(brzi_fajl, vrsta, broj_raw, naziv_raw)
+                                    execute_db("UPDATE Dokumenti SET Link_dokumenta = %s WHERE id = %s", (novi_link, dok_id))
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"Greška: {e}")
+                    else:
+                        st.caption("Nema fajla")
 
             if is_admin:
                 with cols[8]:
