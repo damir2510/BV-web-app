@@ -47,6 +47,8 @@ def odredi_ciljni_folder_i_dozvole(vrsta_dokumenta):
         return "Asocijacije", True
     elif "uputstv" in v:
         return "Uputstva", True
+    elif "procedur" in v:
+        return "Procedure", True
     else:
         return "Standardi", False
 
@@ -128,7 +130,10 @@ if not df_dok.empty:
             return 2
         if "uputstv" in v:
             return 3
-        return 4
+        if "procedur" in v:
+            return 4
+        return 5
+
 
     df_dok["_sort_status"] = df_dok["Vazeci_Nevazeci"].apply(rang_statusa)
     df_dok["_sort_vrsta"] = df_dok["Vrsta_dokumenta"].apply(rang_vrste)
