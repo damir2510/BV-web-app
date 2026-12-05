@@ -110,6 +110,7 @@ def normalizuj_tekst(tekst):
     return re.sub(r'[^a-z0-9]', '', s)
 
 SINONIMI_PRETRAGA = {
+    # Opšte grupe i stočna hrana
     "zitarice": ["psenica", "kukuruz", "jecam", "ovas", "zob", "raz", "tritikale", "sirak", "proso", "heljda", "zitaric"],
     "zitarica": ["psenica", "kukuruz", "jecam", "ovas", "zob", "raz", "tritikale", "sirak", "proso", "zitaric"],
     "uljarice": ["suncokret", "soja", "uljanarepica", "repica", "lan", "uljaric"],
@@ -122,36 +123,47 @@ SINONIMI_PRETRAGA = {
     "krmiva": ["stocnahrana", "hranazazivotinje", "sacm", "pogac"],
     "sacma": ["sacm", "pogac", "soj", "suncokret", "repic", "hranazazivotinje"],
     "pogaca": ["pogac", "sacm", "soj", "suncokret", "repic", "hranazazivotinje"],
-    "merkantilna": ["psenica", "kukuruz", "soja", "suncokret", "jecam", "zitaric", "uljaric"],
-    "merkantilni": ["kukuruz", "jecam", "psenica", "suncokret", "zitaric"],
+    "merkantilna": ["psenica", "kukuruz", "soja", "suncokret", "jecam"],
+    "merkantilni": ["kukuruz", "jecam", "psenica", "suncokret"],
     "merkantilno": ["zrno", "psenica", "kukuruz", "soja", "suncokret"],
-    "merkantilnapsenica": ["psenica", "zitaric"],
-    "hlebnapsenica": ["psenica", "zitaric"],
+
+    # Pšenica
+    "merkantilnapsenica": ["psenica"],
+    "hlebnapsenica": ["psenica"],
     "tvrdapsenica": ["durumpsenica", "durum", "psenica"],
     "durum": ["durumpsenica", "psenica"],
     "spelta": ["psenica", "spelt"],
-    "merkantilnikukuruz": ["kukuruz", "zitaric"],
+
+    # Kukuruz
+    "merkantilnikukuruz": ["kukuruz"],
     "stocnikukuruz": ["kukuruz", "stocnahrana", "hranazazivotinje"],
     "kokicar": ["kukuruzkokicar", "kukuruz"],
     "secerac": ["kukuruzsecerac", "kukuruz"],
-    "stocnijecam": ["jecam", "stocnahrana", "hranazazivotinje", "zitaric"],
-    "pivskijecam": ["jecam", "slad", "zitaric"],
-    "ozimijecam": ["jecam", "zitaric"],
-    "jarijecam": ["jecam", "zitaric"],
-    "zob": ["ovas", "zob", "zitaric"],
-    "ovas": ["ovas", "zob", "zitaric"],
-    "raz": ["raz", "tritikale", "zitaric"],
-    "tritikale": ["tritikale", "psenica", "raz", "zitaric"],
-    "sirak": ["sirak", "zitaric", "hranazazivotinje"],
-    "proso": ["proso", "zitaric"],
-    "repica": ["uljanarepica", "repic", "uljaric"],
-    "uljanarepica": ["uljanarepica", "repic", "uljaric"],
-    "sojinozrno": ["soja", "uljaric"],
+
+    # Ječam
+    "stocnijecam": ["jecam", "stocnahrana", "hranazazivotinje"],
+    "pivskijecam": ["jecam", "slad"],
+    "ozimijecam": ["jecam"],
+    "jarijecam": ["jecam"],
+
+    # Ostale žitarice
+    "zob": ["ovas", "zob"],
+    "ovas": ["ovas", "zob"],
+    "raz": ["raz", "tritikale"],
+    "tritikale": ["tritikale", "psenica", "raz"],
+    "sirak": ["sirak", "hranazazivotinje"],
+    "proso": ["proso"],
+
+    # Uljarice (Suncokret, Soja, Uljana repica)
+    "repica": ["uljanarepica", "repic"],
+    "uljanarepica": ["uljanarepica", "repic"],
+    "sojinozrno": ["soja"],
     "sojinasacma": ["soja", "sacm", "pogac", "hranazazivotinje"],
     "suncokretovasacma": ["suncokret", "sacm", "pogac", "hranazazivotinje"],
-    "visokooleinski": ["suncokret", "uljaric"],
-    "linolni": ["suncokret", "uljaric"],
+    "visokooleinski": ["suncokret"],
+    "linolni": ["suncokret"],
 }
+
 
 def poklapa_se_sa_upitom(norm_tekst_reda, sirov_upit):
     if not sirov_upit:
