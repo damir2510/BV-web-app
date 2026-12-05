@@ -45,6 +45,8 @@ def odredi_ciljni_folder_i_dozvole(vrsta_dokumenta):
         return "Pravilnici", True
     elif "asocijacij" in v:
         return "Asocijacije", True
+    elif "uputstv" in v:
+        return "Uputstva", True
     else:
         return "Standardi", False
 
@@ -107,6 +109,34 @@ def normalizuj_tekst(tekst):
 st.title("📜 Važeći standardi i norme")
 
 df_dok = run_query("SELECT * FROM Dokumenti ORDER BY id DESC")
+if not df_dok.empty:
+    def rang_statusa(val):
+        s = str(val).strip().lower() if pd.notna(val) else ""
+        if "nevažeć" in s or "nevazec" in s:
+            return 1
+        if "važeć" in s or "vazec" in s:
+            return 0
+        return 2
+
+    def rang_vrste(val):
+        v = str(val).strip().lower() if pd.notna(val) else ""
+        if "pravilnik" in v:
+            return 0
+        if "standard" in v:
+            return 1
+        if "asocijacij" in v:
+            return 2
+        if "uputstv" in v:
+            return 3
+        return 4
+
+    df_dok["_sort_status"] = df_dok["Vazeci_Nevazeci"].apply(rang_statusa)
+    df_dok["_sort_vrsta"] = df_dok["Vrsta_dokumenta"].apply(rang_vrste)
+    df_dok = df_dok.sort_values(
+        by=["_sort_status", "_sort_vrsta", "Broj_Ime", "id"],
+        ascending=[True, True, True, False]
+    ).drop(columns=["_sort_status", "_sort_vrsta"]).reset_index(drop=True)
+
 df_kul = run_query("SELECT * FROM Kulture ORDER BY Naziv_kulture ASC")
 df_dk = run_query("SELECT * FROM Dokumenti_Kulture")
 
@@ -159,7 +189,7 @@ if is_admin:
             st.markdown(f"#### {'✏️ Izmena dokumenta' if postojeci_red is not None else '📥 Unos novog dokumenta'}")
 
             r1_c1, r1_c2, r1_c3 = st.columns([1.5, 1.5, 2.5])
-            vrste_predlozi = ["Standard", "Pravilnik", "Asocijacije"]
+            vrste_predlozi = ["Standard", "Pravilnik", "Asocijacije", "Uputstvo"]
             if not df_dok.empty and "Vrsta_dokumenta" in df_dok.columns:
                 for v in df_dok["Vrsta_dokumenta"].dropna().unique():
                     if str(v).strip() and str(v).strip() not in vrste_predlozi:
