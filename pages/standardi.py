@@ -95,22 +95,39 @@ def napravi_download_link(link):
     if file_id:
         return f"https://google.com{file_id}"
     return str(link) if link else ""
+
+def normalizuj_tekst(tekst):
+    if tekst is None or (isinstance(tekst, float) and pd.isna(tekst)):
+        return ""
+    s = str(tekst).lower().strip()
+    zamene = {'č': 'c', 'ć': 'c', 'ž': 'z', 'š': 's', 'đ': 'dj'}
+    for k, v in zamene.items():
+        s = s.replace(k, v)
+    return re.sub(r'[^a-z0-9]', '', s)
 st.title("📜 Važeći standardi i norme")
 
 df_dok = run_query("SELECT * FROM Dokumenti ORDER BY id DESC")
 df_kul = run_query("SELECT * FROM Kulture ORDER BY Naziv_kulture ASC")
 df_dk = run_query("SELECT * FROM Dokumenti_Kulture")
 
-for key in ["f_kultura", "f_vrsta", "f_naziv", "f_primena"]:
+for key in ["f_kultura_naziv", "f_primena"]:
     if key not in st.session_state:
         st.session_state[key] = "Sve"
+if "slobodna_pretraga_txt" not in st.session_state:
+    st.session_state["slobodna_pretraga_txt"] = ""
 
 def reset_filter(k):
     st.session_state[k] = "Sve"
 
 def reset_all_filters():
-    for k in ["f_kultura", "f_vrsta", "f_naziv", "f_primena"]:
-        st.session_state[k] = "Sve"
+    st.session_state["f_kultura_naziv"] = "Sve"
+    st.session_state["f_primena"] = "Sve"
+    st.session_state["slobodna_pretraga_txt"] = ""
+
+def on_slobodna_pretraga_change():
+    if st.session_state["slobodna_pretraga_txt"].strip():
+        st.session_state["f_kultura_naziv"] = "Sve"
+        st.session_state["f_primena"] = "Sve"
 
 dok_kulture_mapa = {}
 if not df_dk.empty and "dokument_id" in df_dk.columns:
@@ -125,18 +142,25 @@ if not df_dok.empty:
         + df_dok["Naziv"].fillna("").astype(str).str.strip()
     ).str.strip(" —")
     df_dok["Povezane_Kulture"] = df_dok["id"].apply(lambda x: dok_kulture_mapa.get(int(x), []))
+    df_dok["Norm_Sve"] = df_dok.apply(
+        lambda r: normalizuj_tekst(
+            f"{r.get('Broj_Ime', '')} {r.get('Naziv', '')} {' '.join(r['Povezane_Kulture'])} {r.get('Primena', '')} {r.get('Obim', '')} {r.get('Opis_svrha', '')}"
+        ),
+        axis=1
+    )
 
 def primeni_ostale_filtere(df_ulaz, izuzmi_filter):
     if df_ulaz.empty:
         return df_ulaz
     res = df_ulaz.copy()
-    if izuzmi_filter != "f_kultura" and st.session_state["f_kultura"] != "Sve":
-        izabrana_k = st.session_state["f_kultura"]
-        res = res[res["Povezane_Kulture"].apply(lambda lst: izabrana_k in lst)]
-    if izuzmi_filter != "f_vrsta" and st.session_state["f_vrsta"] != "Sve":
-        res = res[res["Vrsta_dokumenta"].fillna("").astype(str) == st.session_state["f_vrsta"]]
-    if izuzmi_filter != "f_naziv" and st.session_state["f_naziv"] != "Sve":
-        res = res[res["Broj_i_Naziv"] == st.session_state["f_naziv"]]
+    if izuzmi_filter != "f_kultura_naziv" and st.session_state["f_kultura_naziv"] != "Sve":
+        izbor = st.session_state["f_kultura_naziv"]
+        if izbor.startswith("🌾 Kultura: "):
+            k_trazeno = izbor.replace("🌾 Kultura: ", "", 1)
+            res = res[res["Povezane_Kulture"].apply(lambda lst: k_trazeno in lst)]
+        elif izbor.startswith("🔖 Dokument: "):
+            d_trazeno = izbor.replace("🔖 Dokument: ", "", 1)
+            res = res[res["Broj_i_Naziv"] == d_trazeno]
     if izuzmi_filter != "f_primena" and st.session_state["f_primena"] != "Sve":
         res = res[res["Primena"].fillna("").astype(str) == st.session_state["f_primena"]]
     return res
@@ -162,9 +186,12 @@ if is_admin:
                 postojeci_red = match.iloc[0]
                 postojece_kulture_dok = dok_kulture_mapa.get(int(edit_id), [])
 
+        postojece_obim_lista = sorted([str(x).strip() for x in df_dok["Obim"].dropna().unique() if str(x).strip()]) if not df_dok.empty and "Obim" in df_dok.columns else []
+        postojece_primena_lista = sorted([str(x).strip() for x in df_dok["Primena"].dropna().unique() if str(x).strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
+
         with st.form("forma_standard_sve_tabele"):
             st.markdown(f"#### {'✏️ Izmena dokumenta' if postojeci_red is not None else '📥 Unos novog dokumenta (Standard / Pravilnik / Asocijacija)'}")
-            st.caption("📁 **Standardi** idu u folder *Standardi* (samo pregled, bez preuzimanja) | **Pravilnici** idu u folder *Pravilnici* (pregled + download) | **Asocijacije** idu u folder *Asocijacije* (pregled + download)")
+            st.caption("📁 **Standardi** -> folder *Standardi* (samo pregled) | **Pravilnici** -> folder *Pravilnici* (pregled + download) | **Asocijacije** -> folder *Asocijacije* (pregled + download)")
 
             r1_c1, r1_c2, r1_c3 = st.columns([1.5, 1.5, 2.5])
             vrste_predlozi = ["Standard", "Pravilnik", "Asocijacije"]
@@ -178,29 +205,41 @@ if is_admin:
                 vrste_predlozi.append(trenutna_vrsta)
 
             vrsta_val = r1_c1.selectbox(
-                "Vrsta dokumenta * (određuje Google Drive folder):",
+                "Vrsta dokumenta *:",
                 vrste_predlozi,
                 index=vrste_predlozi.index(trenutna_vrsta) if trenutna_vrsta in vrste_predlozi else 0
             )
-            broj_val = r1_c2.text_input("Broj / Oznaka dokumenta * (Broj_Ime):", value=str(postojeci_red["Broj_Ime"]) if postojeci_red is not None and pd.notna(postojeci_red["Broj_Ime"]) else "")
+            broj_val = r1_c2.text_input("Broj / Oznaka * (Broj_Ime):", value=str(postojeci_red["Broj_Ime"]) if postojeci_red is not None and pd.notna(postojeci_red["Broj_Ime"]) else "")
             naziv_val = r1_c3.text_input("Naziv dokumenta *:", value=str(postojeci_red["Naziv"]) if postojeci_red is not None and pd.notna(postojeci_red["Naziv"]) else "")
 
-            r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4)
+            r2_c1, r2_c2, r2_c3, r2_c4 = st.columns([1, 1.2, 1.8, 1.8])
             verzija_val = r2_c1.text_input("Verzija:", value=str(postojeci_red["Verzija"]) if postojeci_red is not None and pd.notna(postojeci_red["Verzija"]) else "")
             status_opcije = ["Važeći", "Nevažeći"]
             trenutni_status = str(postojeci_red["Vazeci_Nevazeci"]) if postojeci_red is not None and pd.notna(postojeci_red["Vazeci_Nevazeci"]) else "Važeći"
             if trenutni_status not in status_opcije and trenutni_status.strip():
                 status_opcije.append(trenutni_status)
             status_val = r2_c2.selectbox("Status:", status_opcije, index=status_opcije.index(trenutni_status) if trenutni_status in status_opcije else 0)
-            obim_val = r2_c3.text_input("Obim:", value=str(postojeci_red["Obim"]) if postojeci_red is not None and pd.notna(postojeci_red["Obim"]) else "")
-            primena_val = r2_c4.text_input("Primena:", value=str(postojeci_red["Primena"]) if postojeci_red is not None and pd.notna(postojeci_red["Primena"]) else "")
 
-            r3_c1, r3_c2 = st.columns([1.2, 3.8])
-            akr_opcije = ["Da", "Ne"]
-            trenutni_akr = str(postojeci_red["Akreditovan"]) if postojeci_red is not None and pd.notna(postojeci_red["Akreditovan"]) else "Da"
-            if trenutni_akr not in akr_opcije and trenutni_akr.strip():
+            trenutni_obim = str(postojeci_red["Obim"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Obim"]) else ""
+            opcije_obim_form = ["-- Izaberi postojeći obim --"] + postojece_obim_lista
+            idx_obim = opcije_obim_form.index(trenutni_obim) if trenutni_obim in opcije_obim_form else 0
+            obim_sel = r2_c3.selectbox("Obim (iz postojećih):", opcije_obim_form, index=idx_obim)
+            obim_novi = r2_c3.text_input("Ili upiši novi obim:", value="" if idx_obim > 0 else trenutni_obim)
+
+            trenutna_primena = str(postojeci_red["Primena"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Primena"]) else ""
+            opcije_primena_form = ["-- Izaberi postojeću primenu --"] + postojece_primena_lista
+            idx_primena = opcije_primena_form.index(trenutna_primena) if trenutna_primena in opcije_primena_form else 0
+            primena_sel = r2_c4.selectbox("Primena (iz postojećih):", opcije_primena_form, index=idx_primena)
+            primena_nova = r2_c4.text_input("Ili upiši novu primenu:", value="" if idx_primena > 0 else trenutna_primena)
+
+            r3_c1, r3_c2 = st.columns([1.5, 3.5])
+            akr_opcije = ["Akreditovano", "Nije akreditovano"]
+            trenutni_akr = str(postojeci_red["Akreditovan"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Akreditovan"]) else "Akreditovano"
+            if trenutni_akr.lower() == "neakreditovano":
+                trenutni_akr = "Nije akreditovano"
+            if trenutni_akr not in akr_opcije and trenutni_akr:
                 akr_opcije.append(trenutni_akr)
-            akr_val = r3_c1.selectbox("Akreditovan:", akr_opcije, index=akr_opcije.index(trenutni_akr) if trenutni_akr in akr_opcije else 0)
+            akr_val = r3_c1.selectbox("Akreditacija:", akr_opcije, index=akr_opcije.index(trenutni_akr) if trenutni_akr in akr_opcije else 0)
             napomena_val = r3_c2.text_input("Napomena (opciono):", value=str(postojeci_red["Napomena"]) if postojeci_red is not None and pd.notna(postojeci_red["Napomena"]) else "")
 
             opis_val = st.text_area("Opis i svrha dokumenta (Opis_svrha) *:", value=str(postojeci_red["Opis_svrha"]) if postojeci_red is not None and pd.notna(postojeci_red["Opis_svrha"]) else "", height=80)
@@ -228,6 +267,9 @@ if is_admin:
                 st.rerun()
 
             if sacuvaj_std:
+                konacni_obim = obim_novi.strip() if obim_novi.strip() else (obim_sel if obim_sel != "-- Izaberi postojeći obim --" else "")
+                konacna_primena = primena_nova.strip() if primena_nova.strip() else (primena_sel if primena_sel != "-- Izaberi postojeću primenu --" else "")
+
                 if not vrsta_val.strip() or not broj_val.strip() or not naziv_val.strip():
                     st.error("Polja Vrsta dokumenta, Broj/Oznaka i Naziv su obavezna!")
                 else:
@@ -259,7 +301,7 @@ if is_admin:
                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                             (
                                 vrsta_val.strip(), broj_val.strip(), naziv_val.strip(), verzija_val.strip(),
-                                status_val, obim_val.strip(), primena_val.strip(), akr_val,
+                                status_val, konacni_obim, konacna_primena, akr_val,
                                 opis_val.strip(), napomena_val.strip(), konacni_link
                             )
                         )
@@ -273,7 +315,7 @@ if is_admin:
                                WHERE id=%s""",
                             (
                                 vrsta_val.strip(), broj_val.strip(), naziv_val.strip(), verzija_val.strip(),
-                                status_val, obim_val.strip(), primena_val.strip(), akr_val,
+                                status_val, konacni_obim, konacna_primena, akr_val,
                                 opis_val.strip(), napomena_val.strip(), konacni_link, int(edit_id)
                             )
                         )
@@ -306,21 +348,15 @@ if df_dok.empty:
     st.info("Trenutno nema unetih dokumenata/standarda u bazi podataka.")
     st.stop()
 
-sub_k = primeni_ostale_filtere(df_dok, "f_kultura")
-opcije_kultura = sorted(list({k for lst in sub_k["Povezane_Kulture"] for k in lst}))
-if st.session_state["f_kultura"] != "Sve" and st.session_state["f_kultura"] not in opcije_kultura:
-    opcije_kultura.insert(0, st.session_state["f_kultura"])
+# Opcije za spojeni filter (Kultura + Broj i Naziv)
+sub_kn = primeni_ostale_filtere(df_dok, "f_kultura_naziv")
+kulture_opcije = [f"🌾 Kultura: {k}" for k in sorted(list({k for lst in sub_kn["Povezane_Kulture"] for k in lst}))]
+dokumenti_opcije = [f"🔖 Dokument: {n}" for n in sorted([n for n in sub_kn["Broj_i_Naziv"].dropna().astype(str).unique() if n.strip()])]
+opcije_spojeni = kulture_opcije + dokumenti_opcije
+if st.session_state["f_kultura_naziv"] != "Sve" and st.session_state["f_kultura_naziv"] not in opcije_spojeni:
+    opcije_spojeni.insert(0, st.session_state["f_kultura_naziv"])
 
-sub_v = primeni_ostale_filtere(df_dok, "f_vrsta")
-opcije_vrsta = sorted([v for v in sub_v["Vrsta_dokumenta"].dropna().astype(str).unique() if v.strip()])
-if st.session_state["f_vrsta"] != "Sve" and st.session_state["f_vrsta"] not in opcije_vrsta:
-    opcije_vrsta.insert(0, st.session_state["f_vrsta"])
-
-sub_n = primeni_ostale_filtere(df_dok, "f_naziv")
-opcije_naziv = sorted([n for n in sub_n["Broj_i_Naziv"].dropna().astype(str).unique() if n.strip()])
-if st.session_state["f_naziv"] != "Sve" and st.session_state["f_naziv"] not in opcije_naziv:
-    opcije_naziv.insert(0, st.session_state["f_naziv"])
-
+# Opcije za filter Primena
 sub_p = primeni_ostale_filtere(df_dok, "f_primena")
 opcije_primena = sorted([p for p in sub_p["Primena"].dropna().astype(str).unique() if p.strip()])
 if st.session_state["f_primena"] != "Sve" and st.session_state["f_primena"] not in opcije_primena:
@@ -328,44 +364,34 @@ if st.session_state["f_primena"] != "Sve" and st.session_state["f_primena"] not 
 
 st.subheader("🔍 Pretraga i filtriranje")
 
-row1_col1, row1_col2 = st.columns(2)
+col_f1, col_f2 = st.columns(2)
 
-with row1_col1:
+with col_f1:
     f1_in, f1_btn = st.columns([8, 1])
-    f1_in.selectbox("🌾 Kultura:", ["Sve"] + opcije_kultura, key="f_kultura")
+    f1_in.selectbox("🌾🔖 Kultura, broj ili naziv dokumenta:", ["Sve"] + opcije_spojeni, key="f_kultura_naziv")
     f1_btn.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-    f1_btn.button("✖", key="clr_k", help="Obriši filter Kultura", on_click=reset_filter, args=("f_kultura",), use_container_width=True)
+    f1_btn.button("✖", key="clr_kn", help="Obriši filter Kultura / Dokument", on_click=reset_filter, args=("f_kultura_naziv",), use_container_width=True)
 
-with row1_col2:
+with col_f2:
     f2_in, f2_btn = st.columns([8, 1])
-    f2_in.selectbox("📂 Vrsta dokumenta:", ["Sve"] + opcije_vrsta, key="f_vrsta")
+    f2_in.selectbox("🧪 Primena:", ["Sve"] + opcije_primena, key="f_primena")
     f2_btn.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-    f2_btn.button("✖", key="clr_v", help="Obriši filter Vrsta dokumenta", on_click=reset_filter, args=("f_vrsta",), use_container_width=True)
+    f2_btn.button("✖", key="clr_p", help="Obriši filter Primena", on_click=reset_filter, args=("f_primena",), use_container_width=True)
 
-row2_col1, row2_col2 = st.columns(2)
+# Dugme za brisanje svih filtera odmah ispod filtera
+st.button("🔄 Obriši sve filtere", on_click=reset_all_filters)
 
-with row2_col1:
-    f3_in, f3_btn = st.columns([8, 1])
-    f3_in.selectbox("🔖 Broj i naziv (Broj_Ime - Naziv):", ["Sve"] + opcije_naziv, key="f_naziv")
-    f3_btn.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-    f3_btn.button("✖", key="clr_n", help="Obriši filter Broj i naziv", on_click=reset_filter, args=("f_naziv",), use_container_width=True)
-
-with row2_col2:
-    f4_in, f4_btn = st.columns([8, 1])
-    f4_in.selectbox("🧪 Primena:", ["Sve"] + opcije_primena, key="f_primena")
-    f4_btn.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-    f4_btn.button("✖", key="clr_p", help="Obriši filter Primena", on_click=reset_filter, args=("f_primena",), use_container_width=True)
-
-c_search, c_reset_all = st.columns([4, 1])
-brza_pretraga = c_search.text_input("🔎 Slobodna pretraga po ključnoj reči (broj, naziv, opis, kultura...):", "").strip().lower()
-c_reset_all.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-c_reset_all.button("🔄 Obriši sve filtere", on_click=reset_all_filters, use_container_width=True)
+# Slobodna pretraga (automatski briše gornje filtere čim se nešto ukuca i prepoznaje npr. 'srpsiso')
+st.text_input(
+    "🔎 Slobodna pretraga (kucaj npr. 'srpsiso', 'SRPS ISO', kulturu, naziv... — automatski resetuje filtere):",
+    key="slobodna_pretraga_txt",
+    on_change=on_slobodna_pretraga_change
+)
 
 df_rez = primeni_ostale_filtere(df_dok, None)
-if brza_pretraga:
-    df_rez = df_rez[
-        df_rez.astype(str).apply(lambda x: x.str.lower().str.contains(brza_pretraga, na=False)).any(axis=1)
-    ]
+upit_slobodan = normalizuj_tekst(st.session_state["slobodna_pretraga_txt"])
+if upit_slobodan:
+    df_rez = df_rez[df_rez["Norm_Sve"].str.contains(upit_slobodan, na=False)]
 
 st.markdown("---")
 st.subheader(f"📋 Pronađeni dokumenti ({len(df_rez)})")
@@ -381,24 +407,42 @@ else:
         status = str(red["Vazeci_Nevazeci"]) if pd.notna(red["Vazeci_Nevazeci"]) and str(red["Vazeci_Nevazeci"]).strip() else "-"
         obim = str(red["Obim"]) if pd.notna(red["Obim"]) and str(red["Obim"]).strip() else "-"
         primena = str(red["Primena"]) if pd.notna(red["Primena"]) and str(red["Primena"]).strip() else "-"
-        akreditovan = str(red["Akreditovan"]) if pd.notna(red["Akreditovan"]) and str(red["Akreditovan"]).strip() else "-"
+        akreditovan_raw = str(red["Akreditovan"]).strip() if pd.notna(red["Akreditovan"]) and str(red["Akreditovan"]).strip() else "-"
         opis_svrha = str(red["Opis_svrha"]) if pd.notna(red["Opis_svrha"]) and str(red["Opis_svrha"]).strip() else "Nema unetog opisa svrhe."
         napomena = str(red["Napomena"]) if pd.notna(red["Napomena"]) and str(red["Napomena"]).strip() else ""
         link_dok = str(red["Link_dokumenta"]).strip() if "Link_dokumenta" in red and pd.notna(red["Link_dokumenta"]) else ""
         kulture_tagovi = ", ".join(red["Povezane_Kulture"]) if red["Povezane_Kulture"] else "Nije vezano za kulturu"
 
         _, dozvoljen_download = odredi_ciljni_folder_i_dozvole(vrsta)
-        status_bedz = f"🟢 {status}" if "važeć" in status.lower() and "nevažeć" not in status.lower() else f"🔴 {status}"
+
+        # Zelena tačkica za važeći, crvena za nevažeći
+        st_low = status.lower()
+        if "nevažeć" in st_low or "nevazec" in st_low:
+            status_prikaz = f"🔴 {status}"
+        elif "važeć" in st_low or "vazec" in st_low:
+            status_prikaz = f"🟢 {status}"
+        else:
+            status_prikaz = status
+
+        # Zelena slova za akreditovano, crvena slova za nije akreditovano
+        akr_low = akreditovan_raw.lower()
+        if "nije" in akr_low or "ne" == akr_low or "neakredit" in akr_low:
+            tekst_akr = "Nije akreditovano" if "neakredit" in akr_low else akreditovan_raw
+            akr_prikaz = f"<span style='color:#d93025; font-weight:bold;'>{tekst_akr}</span>"
+        elif "akredit" in akr_low or "da" == akr_low:
+            akr_prikaz = f"<span style='color:#188038; font-weight:bold;'>{akreditovan_raw}</span>"
+        else:
+            akr_prikaz = akreditovan_raw
 
         with st.container(border=True):
-            cols = st.columns([1.1, 2.5, 0.7, 1.0, 1.0, 1.1, 0.9, 1.3, 0.5] if is_admin else [1.1, 2.7, 0.7, 1.0, 1.1, 1.2, 0.9, 1.3])
+            cols = st.columns([1.1, 2.5, 0.7, 1.0, 1.0, 1.1, 1.1, 1.2, 0.5] if is_admin else [1.1, 2.7, 0.7, 1.0, 1.1, 1.2, 1.1, 1.2])
             cols[0].markdown(f"**Vrsta:**<br>{vrsta}", unsafe_allow_html=True)
             cols[1].markdown(f"**Broj i naziv:**<br>**{broj_naziv}**", unsafe_allow_html=True)
             cols[2].markdown(f"**Verzija:**<br>{verzija}", unsafe_allow_html=True)
-            cols[3].markdown(f"**Status:**<br>{status_bedz}", unsafe_allow_html=True)
+            cols[3].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
             cols[4].markdown(f"**Obim:**<br>{obim}", unsafe_allow_html=True)
             cols[5].markdown(f"**Primena:**<br>{primena}", unsafe_allow_html=True)
-            cols[6].markdown(f"**Akreditovan:**<br>{akreditovan}", unsafe_allow_html=True)
+            cols[6].markdown(f"**Akreditovan:**<br>{akr_prikaz}", unsafe_allow_html=True)
 
             with cols[7]:
                 if link_dok.startswith("http"):
