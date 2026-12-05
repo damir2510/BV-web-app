@@ -54,7 +54,8 @@ with c2:
         st.info("Stranica 'Brojevi posla' je u pripremi.")
 with c3:
     if st.button("📜\n\n**STANDARDI**\n\nVažeći standardi i norme", use_container_width=True):
-        st.info("Stranica 'Standardi' je u pripremi.")
+        st.switch_page("pages/standardi.py")
+
 
 st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
 
