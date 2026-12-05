@@ -101,6 +101,87 @@ def napravi_download_link(link):
     return str(link) if link else ""
 
 def normalizuj_tekst(tekst):
+    SINONIMI_PRETRAGA = {
+    # Opšte grupe i stočna hrana
+    "zitarice": ["psenica", "kukuruz", "jecam", "ovas", "zob", "raz", "tritikale", "sirak", "proso", "heljda", "zitaric"],
+    "zitarica": ["psenica", "kukuruz", "jecam", "ovas", "zob", "raz", "tritikale", "sirak", "proso", "zitaric"],
+    "uljarice": ["suncokret", "soja", "uljanarepica", "repica", "lan", "uljaric"],
+    "uljarica": ["suncokret", "soja", "uljanarepica", "repica", "lan", "uljaric"],
+    "stocna": ["stocnahrana", "hranazazivotinje", "jecam", "kukuruz", "sacm", "pogac", "mekinj"],
+    "stocni": ["jecam", "kukuruz", "stocnahrana", "hranazazivotinje"],
+    "stocno": ["stocnahrana", "hranazazivotinje", "jecam", "kukuruz"],
+    "stocnahrana": ["hranazazivotinje", "sacm", "pogac", "mekinj", "krmiv"],
+    "krmivo": ["stocnahrana", "hranazazivotinje", "sacm", "pogac"],
+    "krmiva": ["stocnahrana", "hranazazivotinje", "sacm", "pogac"],
+    "sacma": ["sacm", "pogac", "soj", "suncokret", "repic", "hranazazivotinje"],
+    "pogaca": ["pogac", "sacm", "soj", "suncokret", "repic", "hranazazivotinje"],
+    "merkantilna": ["psenica", "kukuruz", "soja", "suncokret", "jecam", "zitaric", "uljaric"],
+    "merkantilni": ["kukuruz", "jecam", "psenica", "suncokret", "zitaric"],
+    "merkantilno": ["zrno", "psenica", "kukuruz", "soja", "suncokret"],
+
+    # Pšenica
+    "merkantilnapsenica": ["psenica", "zitaric"],
+    "hlebnapsenica": ["psenica", "zitaric"],
+    "tvrdapsenica": ["durumpsenica", "durum", "psenica"],
+    "durum": ["durumpsenica", "psenica"],
+    "spelta": ["psenica", "spelt"],
+
+    # Kukuruz
+    "merkantilnikukuruz": ["kukuruz", "zitaric"],
+    "stocnikukuruz": ["kukuruz", "stocnahrana", "hranazazivotinje"],
+    "kokicar": ["kukuruzkokicar", "kukuruz"],
+    "secerac": ["kukuruzsecerac", "kukuruz"],
+
+    # Ječam
+    "stocnijecam": ["jecam", "stocnahrana", "hranazazivotinje", "zitaric"],
+    "pivskijecam": ["jecam", "slad", "zitaric"],
+    "ozimijecam": ["jecam", "zitaric"],
+    "jarijecam": ["jecam", "zitaric"],
+
+    # Ostale žitarice
+    "zob": ["ovas", "zob", "zitaric"],
+    "ovas": ["ovas", "zob", "zitaric"],
+    "raz": ["raz", "tritikale", "zitaric"],
+    "tritikale": ["tritikale", "psenica", "raz", "zitaric"],
+    "sirak": ["sirak", "zitaric", "hranazazivotinje"],
+    "proso": ["proso", "zitaric"],
+
+    # Uljarice (Suncokret, Soja, Uljana repica)
+    "repica": ["uljanarepica", "repic", "uljaric"],
+    "uljanarepica": ["uljanarepica", "repic", "uljaric"],
+    "sojinozrno": ["soja", "uljaric"],
+    "sojinasacma": ["soja", "sacm", "pogac", "hranazazivotinje"],
+    "suncokretovasacma": ["suncokret", "sacm", "pogac", "hranazazivotinje"],
+    "visokooleinski": ["suncokret", "uljaric"],
+    "linolni": ["suncokret", "uljaric"],
+}
+
+def poklapa_se_sa_upitom(norm_tekst_reda, sirov_upit):
+    if not sirov_upit:
+        return True
+    delovi = [normalizuj_tekst(d) for d in sirov_upit.split() if normalizuj_tekst(d)]
+    if not delovi:
+        return True
+
+    spojen_upit = "".join(delovi)
+    if spojen_upit in SINONIMI_PRETRAGA:
+        return any(s in norm_tekst_reda for s in SINONIMI_PRETRAGA[spojen_upit])
+
+    def proveri_jedan_pojam(pojam):
+        kandidati = [pojam] + SINONIMI_PRETRAGA.get(pojam, [])
+        if any(k in norm_tekst_reda for k in kandidati):
+            return True
+        if len(pojam) >= 6:
+            for i in range(3, len(pojam) - 2):
+                levi, desni = pojam[:i], pojam[i:]
+                l_kand = [levi] + SINONIMI_PRETRAGA.get(levi, [])
+                d_kand = [desni] + SINONIMI_PRETRAGA.get(desni, [])
+                if any(lk in norm_tekst_reda for lk in l_kand) and any(dk in norm_tekst_reda for dk in d_kand):
+                    return True
+        return False
+
+    return all(proveri_jedan_pojam(deo) for deo in delovi)
+
     if tekst is None or (isinstance(tekst, float) and pd.isna(tekst)):
         return ""
     s = str(tekst).lower().strip()
@@ -134,13 +215,21 @@ if not df_dok.empty:
             return 4
         return 5
 
+    def rang_akreditacije(val):
+        a = str(val).strip().lower() if pd.notna(val) else ""
+        if "nisu" in a or "nije" in a or "ne" == a or "neakredit" in a:
+            return 1
+        if "akredit" in a or "da" == a:
+            return 0
+        return 2
 
     df_dok["_sort_status"] = df_dok["Vazeci_Nevazeci"].apply(rang_statusa)
     df_dok["_sort_vrsta"] = df_dok["Vrsta_dokumenta"].apply(rang_vrste)
+    df_dok["_sort_akr"] = df_dok["Akreditovan"].apply(rang_akreditacije)
     df_dok = df_dok.sort_values(
-        by=["_sort_status", "_sort_vrsta", "Broj_Ime", "id"],
-        ascending=[True, True, True, False]
-    ).drop(columns=["_sort_status", "_sort_vrsta"]).reset_index(drop=True)
+        by=["_sort_status", "_sort_vrsta", "_sort_akr", "Broj_Ime", "id"],
+        ascending=[True, True, True, True, False]
+    ).drop(columns=["_sort_status", "_sort_vrsta", "_sort_akr"]).reset_index(drop=True)
 
 df_kul = run_query("SELECT * FROM Kulture ORDER BY Naziv_kulture ASC")
 df_dk = run_query("SELECT * FROM Dokumenti_Kulture")
@@ -358,34 +447,32 @@ if df_dok.empty:
     st.info("Trenutno nema unetih dokumenata/standarda u bazi podataka.")
     st.stop()
 
-df_rez = df_dok.copy()
+if "f_primena_dok" not in st.session_state:
+    st.session_state["f_primena_dok"] = "Sve"
+if "pretraga_dok_txt" not in st.session_state:
+    st.session_state["pretraga_dok_txt"] = ""
 
+c_pretraga, c_primena = st.columns([3, 1.5])
+sirov_upit = c_pretraga.text_input(
+    "🔎 Pretraga (npr. 'ječam', 'stočni ječam', 'srpsiso', broj, naziv...):",
+    key="pretraga_dok_txt"
+).strip()
+
+# Prvo filtriramo po tekstu da bi Primena ponudila SAMO relevantne opcije
+df_nakon_teksta = df_dok[df_dok["Norm_Sve"].apply(lambda t: poklapa_se_sa_upitom(t, sirov_upit))] if sirov_upit else df_dok.copy()
+
+opcije_primena = sorted([p for p in df_nakon_teksta["Primena"].dropna().astype(str).unique() if p.strip()])
+if st.session_state["f_primena_dok"] != "Sve" and st.session_state["f_primena_dok"] not in opcije_primena:
+    st.session_state["f_primena_dok"] = "Sve"
+
+izabrana_primena = c_primena.selectbox("🧪 Filter Primena:", ["Sve"] + opcije_primena, key="f_primena_dok")
+
+df_rez = df_nakon_teksta.copy()
 if izabrana_primena != "Sve":
     df_rez = df_rez[df_rez["Primena"].fillna("").astype(str) == izabrana_primena]
 
-if sirov_upit:
-    delovi = [normalizuj_tekst(d) for d in sirov_upit.split() if normalizuj_tekst(d)]
-    if len(delovi) > 1:
-        maska = pd.Series(True, index=df_rez.index)
-        for deo in delovi:
-            maska = maska & df_rez["Norm_Sve"].str.contains(deo, na=False)
-        df_rez = df_rez[maska]
-    elif len(delovi) == 1:
-        jedan_pojam = delovi[0]
-        direktno = df_rez["Norm_Sve"].str.contains(jedan_pojam, na=False)
-        if direktno.any():
-            df_rez = df_rez[direktno]
-        else:
-            nasao_par = pd.Series(False, index=df_rez.index)
-            for i in range(3, len(jedan_pojam) - 2):
-                levi, desni = jedan_pojam[:i], jedan_pojam[i:]
-                nasao_par = nasao_par | (
-                    df_rez["Norm_Sve"].str.contains(levi, na=False) &
-                    df_rez["Norm_Sve"].str.contains(desni, na=False)
-                )
-            df_rez = df_rez[nasao_par]
-
 st.markdown("---")
+
 st.subheader(f"📋 Pronađeni dokumenti ({len(df_rez)})")
 
 if df_rez.empty:
