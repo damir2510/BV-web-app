@@ -101,8 +101,15 @@ def napravi_download_link(link):
     return str(link) if link else ""
 
 def normalizuj_tekst(tekst):
-    SINONIMI_PRETRAGA = {
-    # Opšte grupe i stočna hrana
+    if tekst is None or (isinstance(tekst, float) and pd.isna(tekst)):
+        return ""
+    s = str(tekst).lower().strip()
+    zamene = {'č': 'c', 'ć': 'c', 'ž': 'z', 'š': 's', 'đ': 'dj'}
+    for k, v in zamene.items():
+        s = s.replace(k, v)
+    return re.sub(r'[^a-z0-9]', '', s)
+
+SINONIMI_PRETRAGA = {
     "zitarice": ["psenica", "kukuruz", "jecam", "ovas", "zob", "raz", "tritikale", "sirak", "proso", "heljda", "zitaric"],
     "zitarica": ["psenica", "kukuruz", "jecam", "ovas", "zob", "raz", "tritikale", "sirak", "proso", "zitaric"],
     "uljarice": ["suncokret", "soja", "uljanarepica", "repica", "lan", "uljaric"],
@@ -118,35 +125,25 @@ def normalizuj_tekst(tekst):
     "merkantilna": ["psenica", "kukuruz", "soja", "suncokret", "jecam", "zitaric", "uljaric"],
     "merkantilni": ["kukuruz", "jecam", "psenica", "suncokret", "zitaric"],
     "merkantilno": ["zrno", "psenica", "kukuruz", "soja", "suncokret"],
-
-    # Pšenica
     "merkantilnapsenica": ["psenica", "zitaric"],
     "hlebnapsenica": ["psenica", "zitaric"],
     "tvrdapsenica": ["durumpsenica", "durum", "psenica"],
     "durum": ["durumpsenica", "psenica"],
     "spelta": ["psenica", "spelt"],
-
-    # Kukuruz
     "merkantilnikukuruz": ["kukuruz", "zitaric"],
     "stocnikukuruz": ["kukuruz", "stocnahrana", "hranazazivotinje"],
     "kokicar": ["kukuruzkokicar", "kukuruz"],
     "secerac": ["kukuruzsecerac", "kukuruz"],
-
-    # Ječam
     "stocnijecam": ["jecam", "stocnahrana", "hranazazivotinje", "zitaric"],
     "pivskijecam": ["jecam", "slad", "zitaric"],
     "ozimijecam": ["jecam", "zitaric"],
     "jarijecam": ["jecam", "zitaric"],
-
-    # Ostale žitarice
     "zob": ["ovas", "zob", "zitaric"],
     "ovas": ["ovas", "zob", "zitaric"],
     "raz": ["raz", "tritikale", "zitaric"],
     "tritikale": ["tritikale", "psenica", "raz", "zitaric"],
     "sirak": ["sirak", "zitaric", "hranazazivotinje"],
     "proso": ["proso", "zitaric"],
-
-    # Uljarice (Suncokret, Soja, Uljana repica)
     "repica": ["uljanarepica", "repic", "uljaric"],
     "uljanarepica": ["uljanarepica", "repic", "uljaric"],
     "sojinozrno": ["soja", "uljaric"],
@@ -181,17 +178,12 @@ def poklapa_se_sa_upitom(norm_tekst_reda, sirov_upit):
         return False
 
     return all(proveri_jedan_pojam(deo) for deo in delovi)
-
-    if tekst is None or (isinstance(tekst, float) and pd.isna(tekst)):
-        return ""
-    s = str(tekst).lower().strip()
-    zamene = {'č': 'c', 'ć': 'c', 'ž': 'z', 'š': 's', 'đ': 'dj'}
-    for k, v in zamene.items():
-        s = s.replace(k, v)
-    return re.sub(r'[^a-z0-9]', '', s)
 st.title("📜 Važeći standardi i norme")
 
 df_dok = run_query("SELECT * FROM Dokumenti ORDER BY id DESC")
+df_kul = run_query("SELECT * FROM Kulture ORDER BY Naziv_kulture ASC")
+df_dk = run_query("SELECT * FROM Dokumenti_Kulture")
+
 if not df_dok.empty:
     def rang_statusa(val):
         s = str(val).strip().lower() if pd.notna(val) else ""
@@ -230,9 +222,6 @@ if not df_dok.empty:
         by=["_sort_status", "_sort_vrsta", "_sort_akr", "Broj_Ime", "id"],
         ascending=[True, True, True, True, False]
     ).drop(columns=["_sort_status", "_sort_vrsta", "_sort_akr"]).reset_index(drop=True)
-
-df_kul = run_query("SELECT * FROM Kulture ORDER BY Naziv_kulture ASC")
-df_dk = run_query("SELECT * FROM Dokumenti_Kulture")
 
 dok_kulture_mapa = {}
 if not df_dk.empty and "dokument_id" in df_dk.columns:
@@ -300,7 +289,6 @@ if is_admin:
             )
             broj_val = r1_c2.text_input("Broj / Oznaka * (Broj_Ime):", value=str(postojeci_red["Broj_Ime"]) if postojeci_red is not None and pd.notna(postojeci_red["Broj_Ime"]) else "")
             naziv_val = r1_c3.text_input("Naziv dokumenta *:", value=str(postojeci_red["Naziv"]) if postojeci_red is not None and pd.notna(postojeci_red["Naziv"]) else "")
-
             r2_c1, r2_c2, r2_c3, r2_c4 = st.columns([1, 1.2, 1.8, 1.8])
             verzija_val = r2_c1.text_input("Verzija:", value=str(postojeci_red["Verzija"]) if postojeci_red is not None and pd.notna(postojeci_red["Verzija"]) else "")
             status_opcije = ["Važeći", "Nevažeći"]
@@ -336,7 +324,8 @@ if is_admin:
             trenutni_link = str(postojeci_red["Link_dokumenta"]).strip() if postojeci_red is not None and "Link_dokumenta" in postojeci_red and pd.notna(postojeci_red["Link_dokumenta"]) else ""
             f_c1, f_c2 = st.columns([2.5, 2.5])
             novi_fajl = f_c1.file_uploader("Prevuci ili izaberi fajl (ima prednost nad linkom):", type=["pdf", "doc", "docx", "xls", "xlsx"])
-            rucni_link = f_c2.text_input("Postojeći / ručni Google Drive link:", value=trenutni_link)
+            rucni_link = f_c2.text_input("Postojeći / ručni link (veb adresa):", value=trenutni_link)
+
             st.markdown("**🌾 Povezivanje sa kulturama (tabela `Kulture` i `Dokumenti_Kulture`)**")
             sve_kulture_lista = df_kul["Naziv_kulture"].dropna().unique().tolist() if not df_kul.empty else []
             default_kul = [k for k in postojece_kulture_dok if k in sve_kulture_lista]
@@ -362,7 +351,6 @@ if is_admin:
                 if not vrsta_val.strip() or not broj_val.strip() or not naziv_val.strip():
                     st.error("Polja Vrsta dokumenta, Broj/Oznaka i Naziv su obavezna!")
                 else:
-                    # Ako je prevučen fajl, on uvek ima prednost i zamenjuje link
                     konacni_link = rucni_link.strip()
                     if novi_fajl is not None:
                         with st.spinner("Otpremanje dokumenta na Google Drive..."):
@@ -434,15 +422,6 @@ if is_admin:
                         st.rerun()
 
 st.markdown("---")
-opcije_primena = sorted([p for p in df_dok["Primena"].dropna().astype(str).unique() if p.strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
-
-c_pretraga, c_primena = st.columns([3, 1.5])
-sirov_upit = c_pretraga.text_input(
-    "🔎 Pretraga (kucaj po bilo kom kriterijumu, sa razmakom ili spojeno npr. 'psenica srps', 'srpsiso'...):",
-    ""
-).strip()
-izabrana_primena = c_primena.selectbox("🧪 Filter Primena:", ["Sve"] + opcije_primena)
-
 if df_dok.empty:
     st.info("Trenutno nema unetih dokumenata/standarda u bazi podataka.")
     st.stop()
@@ -458,7 +437,6 @@ sirov_upit = c_pretraga.text_input(
     key="pretraga_dok_txt"
 ).strip()
 
-# Prvo filtriramo po tekstu da bi Primena ponudila SAMO relevantne opcije
 df_nakon_teksta = df_dok[df_dok["Norm_Sve"].apply(lambda t: poklapa_se_sa_upitom(t, sirov_upit))] if sirov_upit else df_dok.copy()
 
 opcije_primena = sorted([p for p in df_nakon_teksta["Primena"].dropna().astype(str).unique() if p.strip()])
@@ -472,7 +450,6 @@ if izabrana_primena != "Sve":
     df_rez = df_rez[df_rez["Primena"].fillna("").astype(str) == izabrana_primena]
 
 st.markdown("---")
-
 st.subheader(f"📋 Pronađeni dokumenti ({len(df_rez)})")
 
 if df_rez.empty:
