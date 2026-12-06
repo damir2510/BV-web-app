@@ -20,9 +20,6 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-
-
-is_admin = int(st.session_state.get('is_premium', 0)) == 1
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
