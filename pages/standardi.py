@@ -9,6 +9,7 @@ from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
 from db_utils import run_query, execute_db
+from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMIN_NAJVISI
 
 st.set_page_config(page_title="Standardi i Norme - BV Sistem", layout="wide")
 
@@ -18,9 +19,9 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-if 'ulogovan' not in st.session_state or not st.session_state['ulogovan']:
-    st.switch_page("glavna.py")
-    st.stop()
+nivo = proveri_pristup(NIVO_SARADNIK)
+is_admin = nivo >= NIVO_ADMIN_NAJVISI
+
 
 is_admin = int(st.session_state.get('is_premium', 0)) == 1
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
