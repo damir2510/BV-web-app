@@ -2,6 +2,14 @@ import streamlit as st
 import pandas as pd
 import re
 from db_utils import run_query, execute_db
+from pristup import (
+    proveri_pristup,
+    naziv_uloge,
+    ULOGE_MAPA,
+    NIVO_GOST,
+    NIVO_ADMINISTRATOR,
+    NIVO_ADMIN_NAJVISI,
+)
 
 st.set_page_config(page_title="Moj profil i zaposleni - BV Sistem", layout="wide")
 
@@ -11,11 +19,8 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-if 'ulogovan' not in st.session_state or not st.session_state['ulogovan']:
-    st.switch_page("glavna.py")
-    st.stop()
+proveri_pristup(NIVO_GOST)
 
-is_admin = int(st.session_state.get('is_premium', 0)) == 1
 ime_korisnika = st.session_state.get('ime_korisnika', '')
 user_id = st.session_state.get('user_id') or st.session_state.get('korisnik_id') or st.session_state.get('zaposleni_id')
 
@@ -60,14 +65,13 @@ def generisi_inicijale_i_korisnicko(ime_prezime, postojeca_kor_imena):
         brojac += 1
 
     return inicijali, konacni_user
-
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
     st.switch_page("pages/pocetna.py")
 
 st.title("👤 Moj profil")
 
-df_svi = run_query("SELECT * FROM zaposleni ORDER BY aktivan DESC, ime_prezime ASC")
+df_svi = run_query("SELECT * FROM zaposleni ORDER BY aktivan DESC, is_premium DESC, ime_prezime ASC")
 
 if df_svi.empty:
     st.error("Nije moguće učitati podatke iz tabele zaposleni.")
@@ -89,6 +93,10 @@ if df_user.empty:
 
 korisnik = df_user.iloc[0]
 stvarni_id = int(korisnik["id"])
+trenutni_nivo_korisnika = int(korisnik["is_premium"] if pd.notna(korisnik["is_premium"]) else 0)
+is_admin = trenutni_nivo_korisnika >= NIVO_ADMINISTRATOR
+is_super_admin = trenutni_nivo_korisnika >= NIVO_ADMIN_NAJVISI
+
 trenutna_lozinka_baza = str(korisnik["lozinka"]) if pd.notna(korisnik["lozinka"]) else ""
 trenutni_telefon = str(korisnik["telefon"]) if pd.notna(korisnik["telefon"]) else ""
 
@@ -101,7 +109,7 @@ with c_podaci:
         st.markdown(f"**Korisničko ime:** `{korisnik['korisnicko_ime']}`" if pd.notna(korisnik['korisnicko_ime']) else "**Korisničko ime:** -")
         st.markdown(f"**Inicijali:** {korisnik['inicijali'] if pd.notna(korisnik['inicijali']) else '-'}")
         st.markdown(f"**Telefon:** {trenutni_telefon if trenutni_telefon else '-'}")
-        st.markdown(f"**Uloga:** {'Administrator' if int(korisnik['is_premium'] or 0) == 1 else 'Zaposleni'}")
+        st.markdown(f"**Nivo pristupa:** {naziv_uloge(trenutni_nivo_korisnika)}")
         if pd.notna(korisnik.get("last_seen")):
             st.caption(f"Poslednja aktivnost: {korisnik['last_seen']}")
 
@@ -147,14 +155,14 @@ with c_forma:
                 st.error("Greška pri čuvanju podataka.")
 if is_admin:
     st.markdown("---")
-    st.title("👥 Upravljanje zaposlenima (Admin)")
+    st.title("👥 Upravljanje korisnicima i zaposlenima")
 
     if "prikazi_formu_zaposleni" not in st.session_state:
         st.session_state["prikazi_formu_zaposleni"] = False
     if "edit_zaposleni_id" not in st.session_state:
         st.session_state["edit_zaposleni_id"] = None
 
-    if st.button("➕ Dodaj novog zaposlenog", type="primary"):
+    if st.button("➕ Dodaj novog korisnika", type="primary"):
         st.session_state["edit_zaposleni_id"] = None
         st.session_state["prikazi_formu_zaposleni"] = not st.session_state["prikazi_formu_zaposleni"]
 
@@ -167,7 +175,7 @@ if is_admin:
                 zap_red = m.iloc[0]
 
         with st.form("forma_admin_zaposleni"):
-            st.markdown(f"#### {'✏️ Izmena zaposlenog: ' + str(zap_red['ime_prezime']) if zap_red is not None else '📥 Unos novog zaposlenog'}")
+            st.markdown(f"#### {'✏️ Izmena korisnika: ' + str(zap_red['ime_prezime']) if zap_red is not None else '📥 Unos novog korisnika'}")
 
             r1_1, r1_2, r1_3 = st.columns([2.2, 1.5, 1.5])
             ime_val = r1_1.text_input("Ime i prezime *:", value=str(zap_red["ime_prezime"]) if zap_red is not None and pd.notna(zap_red["ime_prezime"]) else "")
@@ -179,9 +187,20 @@ if is_admin:
             else:
                 st.caption("Korisničko ime (npr. pcobanov) i inicijali (npr. PC) se automatski generišu iz imena i prezimena. Početna šifra je 1234.")
 
+            dostupni_nivoi = [2, 1, 0, -1, -2] if is_super_admin else [1, 0, -1, -2]
+            opcije_uloga = [ULOGE_MAPA[n] for n in dostupni_nivoi]
+
+            trenutni_nivo_red = int(zap_red["is_premium"]) if (zap_red is not None and pd.notna(zap_red["is_premium"])) else 0
+            if trenutni_nivo_red not in dostupni_nivoi:
+                dostupni_nivoi.insert(0, trenutni_nivo_red)
+                opcije_uloga.insert(0, naziv_uloge(trenutni_nivo_red))
+
             r2_1, r2_2 = st.columns([1.5, 1.5])
-            uloga_idx = 1 if (zap_red is not None and int(zap_red["is_premium"] or 0) == 1) else 0
-            uloga_val = r2_1.selectbox("Uloga:", ["Zaposleni (0)", "Administrator (1)"], index=uloga_idx)
+            uloga_izbor = r2_1.selectbox(
+                "Nivo ograničenja (uloga):",
+                opcije_uloga,
+                index=dostupni_nivoi.index(trenutni_nivo_red)
+            )
             aktivan_idx = 0 if (zap_red is None or int(zap_red["aktivan"] if pd.notna(zap_red["aktivan"]) else 1) == 1) else 1
             aktivan_val = r2_2.selectbox("Status:", ["Aktivan (1)", "Neaktivan (0)"], index=aktivan_idx)
 
@@ -192,7 +211,7 @@ if is_admin:
             min_mes_val = r3_4.number_input("Min. mesečna cena:", value=float(zap_red["min_mesecna_cena"]) if zap_red is not None and pd.notna(zap_red["min_mesecna_cena"]) else 0.0, step=100.0)
 
             b1, b2 = st.columns(2)
-            sacuvaj_zap = b1.form_submit_button("💾 Sačuvaj zaposlenog", type="primary", use_container_width=True)
+            sacuvaj_zap = b1.form_submit_button("💾 Sačuvaj korisnika", type="primary", use_container_width=True)
             otkazi_zap = b2.form_submit_button("❌ Otkaži", use_container_width=True)
 
             if otkazi_zap:
@@ -204,7 +223,7 @@ if is_admin:
                 if not ime_val.strip() or not lozinka_val.strip():
                     st.error("Ime i prezime i lozinka su obavezni!")
                 else:
-                    is_prem_num = 1 if "1" in uloga_val else 0
+                    izabrani_nivo = dostupni_nivoi[opcije_uloga.index(uloga_izbor)]
                     aktivan_num = 1 if "1" in aktivan_val else 0
                     formatiran_tel_zap = formatiraj_telefon(tel_val)
 
@@ -219,7 +238,7 @@ if is_admin:
                             (
                                 ime_val.strip(), formatiran_tel_zap, auto_inicijali,
                                 cena_sata_val, cena_km_val, cena_amort_val, min_mes_val,
-                                aktivan_num, auto_kor_ime, lozinka_val.strip(), is_prem_num
+                                aktivan_num, auto_kor_ime, lozinka_val.strip(), izabrani_nivo
                             )
                         )
                     else:
@@ -237,7 +256,7 @@ if is_admin:
                             (
                                 ime_val.strip(), formatiran_tel_zap, novi_inic,
                                 cena_sata_val, cena_km_val, cena_amort_val, min_mes_val,
-                                aktivan_num, konacni_user, lozinka_val.strip(), is_prem_num,
+                                aktivan_num, konacni_user, lozinka_val.strip(), izabrani_nivo,
                                 int(edit_zap_id)
                             )
                         )
@@ -245,21 +264,22 @@ if is_admin:
                     if ok:
                         st.session_state["prikazi_formu_zaposleni"] = False
                         st.session_state["edit_zaposleni_id"] = None
-                        st.success("✅ Podaci o zaposlenom su sačuvani!")
+                        st.success("✅ Podaci su sačuvani!")
                         st.rerun()
                     else:
                         st.error("Greška pri upisu u bazu.")
 
-    st.markdown("### 📋 Lista svih zaposlenih")
+    st.markdown("### 📋 Lista svih korisnika")
     for _, r in df_svi.iterrows():
         zid = int(r["id"])
         je_aktivan = int(r["aktivan"] if pd.notna(r["aktivan"]) else 1) == 1
-        je_adm = int(r["is_premium"] or 0) == 1
+        nivo_reda = int(r["is_premium"] if pd.notna(r["is_premium"]) else 0)
         status_txt = "🟢 Aktivan" if je_aktivan else "🔴 Neaktivan"
-        uloga_txt = "⭐ Admin" if je_adm else "👤 Zaposleni"
+        uloga_txt = naziv_uloge(nivo_reda)
+        dozvoljena_izmena_reda = is_super_admin or (nivo_reda < NIVO_ADMIN_NAJVISI)
 
         with st.container(border=True):
-            c1, c2, c3, c4, c5, c6, c7 = st.columns([2.0, 1.4, 1.3, 1.3, 1.1, 0.5, 0.5])
+            c1, c2, c3, c4, c5, c6, c7 = st.columns([2.2, 1.3, 1.2, 1.3, 1.1, 0.5, 0.5])
             c1.markdown(f"**{r['ime_prezime']}** ({r['inicijali'] if pd.notna(r['inicijali']) else '-'})<br><small>{uloga_txt} | {status_txt}</small>", unsafe_allow_html=True)
             c2.markdown(f"**Korisničko ime:**<br>`{r['korisnicko_ime']}`", unsafe_allow_html=True)
             c3.markdown(f"**Lozinka:**<br>`{r['lozinka']}`", unsafe_allow_html=True)
@@ -267,14 +287,15 @@ if is_admin:
             c5.markdown(f"**Sat / Km:**<br>{r['cena_sata'] or 0} / {r['cena_km'] or 0}", unsafe_allow_html=True)
 
             with c6:
-                if st.button("✏️", key=f"edit_zap_{zid}", help="Izmeni zaposlenog / promeni šifru"):
-                    st.session_state["edit_zaposleni_id"] = zid
-                    st.session_state["prikazi_formu_zaposleni"] = True
-                    st.rerun()
+                if dozvoljena_izmena_reda:
+                    if st.button("✏️", key=f"edit_zap_{zid}", help="Izmeni korisnika / promeni šifru"):
+                        st.session_state["edit_zaposleni_id"] = zid
+                        st.session_state["prikazi_formu_zaposleni"] = True
+                        st.rerun()
 
             with c7:
-                if zid != stvarni_id:
-                    if st.button("🗑️", key=f"del_zap_{zid}", help="Obriši zaposlenog"):
+                if zid != stvarni_id and dozvoljena_izmena_reda:
+                    if st.button("🗑️", key=f"del_zap_{zid}", help="Obriši korisnika"):
                         execute_db("DELETE FROM zaposleni WHERE id = %s", (zid,))
                         st.rerun()
 
