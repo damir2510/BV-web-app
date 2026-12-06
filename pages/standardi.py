@@ -22,8 +22,6 @@ st.markdown("""
 nivo = proveri_pristup(NIVO_SARADNIK)
 is_admin = nivo >= NIVO_ADMIN_NAJVISI
 
-
-is_admin = int(st.session_state.get('is_premium', 0)) == 1
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
