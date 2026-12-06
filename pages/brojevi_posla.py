@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-import re
 from datetime import datetime
 from db_utils import run_query, execute_db
 from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMINISTRATOR
@@ -30,22 +29,150 @@ def normalizuj_tekst(tekst):
         s = s.replace(k, v)
     return s
 
+def val_str(red, kolona, prazno="-"):
+    v = red.get(kolona)
+    if v is None or pd.isna(v) or str(v).strip() in ["", "None", "nan", "NaT"]:
+        return prazno
+    return str(v).strip()
+
 st.title("🔢 Brojevi posla")
 
 df_svi = run_query("SELECT * FROM Brojevi_posla ORDER BY Datum DESC, id DESC")
 
+if is_admin:
+    if "prikazi_formu_bp" not in st.session_state:
+        st.session_state["prikazi_formu_bp"] = False
+    if "edit_bp_id" not in st.session_state:
+        st.session_state["edit_bp_id"] = None
+
+    c_adm1, c_adm2 = st.columns([1.8, 4])
+    if c_adm1.button("➕ Dodaj novi broj posla", type="primary", use_container_width=True):
+        st.session_state["edit_bp_id"] = None
+        st.session_state["prikazi_formu_bp"] = not st.session_state["prikazi_formu_bp"]
+
+    if st.session_state["prikazi_formu_bp"]:
+        edit_id = st.session_state["edit_bp_id"]
+        stari = None
+        if edit_id is not None and not df_svi.empty:
+            m = df_svi[df_svi["id"] == int(edit_id)]
+            if not m.empty:
+                stari = m.iloc[0]
+
+        with st.form("forma_broj_posla_kartica"):
+            st.markdown(f"#### {'✏️ Izmena naloga: ' + val_str(stari, 'Br_posla') if stari is not None else '📥 Unos novog naloga'}")
+
+            r1_1, r1_2, r1_3, r1_4 = st.columns(4)
+            f_br = r1_1.text_input("Broj posla *:", value=val_str(stari, "Br_posla", "") if stari is not None else "")
+            stari_dat = pd.to_datetime(stari.get("Datum"), errors="coerce") if stari is not None else pd.NaT
+            f_dat = r1_2.date_input("Datum:", value=stari_dat.date() if pd.notnull(stari_dat) else datetime.now().date())
+            f_insp = r1_3.text_input("Inspektor:", value=val_str(stari, "Inspektor", "") if stari is not None else "")
+
+            statusi_opcije = ["Otvoren", "Zatvoren", "Otkazan"]
+            tren_st = val_str(stari, "Status_naloga", "Otvoren") if stari is not None else "Otvoren"
+            if tren_st and tren_st not in statusi_opcije:
+                statusi_opcije.insert(0, tren_st)
+            f_status = r1_4.selectbox("Status naloga:", statusi_opcije, index=statusi_opcije.index(tren_st) if tren_st in statusi_opcije else 0)
+
+            r2_1, r2_2, r2_3, r2_4 = st.columns(4)
+            f_vrsta_p = r2_1.text_input("Vrsta posla:", value=val_str(stari, "Vrsta_posla", "") if stari is not None else "")
+            f_vrsta_r = r2_2.text_input("Vrsta robe:", value=val_str(stari, "Vrsta_robe", "") if stari is not None else "")
+            f_roba = r2_3.text_input("Roba (kultura):", value=val_str(stari, "Roba", "") if stari is not None else "")
+            f_izvoz = r2_4.text_input("Izvoz:", value=val_str(stari, "Izvoz", "") if stari is not None else "")
+
+            r3_1, r3_2, r3_3, r3_4 = st.columns(4)
+            f_klijent = r3_1.text_input("Klijent:", value=val_str(stari, "Klijent", "") if stari is not None else "")
+            f_mesto_kl = r3_2.text_input("Mesto klijenta:", value=val_str(stari, "Mesto_klijenta", "") if stari is not None else "")
+            f_klijent_2 = r3_3.text_input("Klijent 2:", value=val_str(stari, "Klijent_2", "") if stari is not None else "")
+            f_mesto_kl_2 = r3_4.text_input("Mesto klijenta 2:", value=val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "")
+
+            r4_1, r4_2, r4_3 = st.columns([1.2, 1.2, 2.6])
+            f_mesto_kont = r4_1.text_input("Mesto kontrole:", value=val_str(stari, "Mesto_kontrole", "") if stari is not None else "")
+            f_mesto = r4_2.text_input("Mesto:", value=val_str(stari, "Mesto", "") if stari is not None else "")
+            f_napomena = r4_3.text_input("Napomena:", value=val_str(stari, "Napomena", "") if stari is not None else "")
+
+            potvrdi_del = False
+            if stari is not None:
+                potvrdi_del = st.checkbox(f"⚠️ Potvrđujem trajno brisanje naloga {val_str(stari, 'Br_posla')} iz baze")
+
+            if stari is not None:
+                b1, b2, b3 = st.columns(3)
+                sacuvaj_bp = b1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
+                otkazi_bp = b2.form_submit_button("❌ Otkaži", use_container_width=True)
+                obrisi_bp = b3.form_submit_button("🗑️ Obriši nalog", use_container_width=True)
+            else:
+                b1, b2 = st.columns(2)
+                sacuvaj_bp = b1.form_submit_button("💾 Sačuvaj nalog", type="primary", use_container_width=True)
+                otkazi_bp = b2.form_submit_button("❌ Otkaži", use_container_width=True)
+                obrisi_bp = False
+
+            if otkazi_bp:
+                st.session_state["prikazi_formu_bp"] = False
+                st.session_state["edit_bp_id"] = None
+                st.rerun()
+
+            if obrisi_bp:
+                if not potvrdi_del:
+                    st.warning("Prvo štikliraj potvrdu brisanja iznad!")
+                else:
+                    ok = execute_db("DELETE FROM Brojevi_posla WHERE id = %s", (int(edit_id),))
+                    if ok:
+                        st.session_state["prikazi_formu_bp"] = False
+                        st.session_state["edit_bp_id"] = None
+                        st.success("✅ Nalog je obrisan iz baze!")
+                        st.rerun()
+
+            if sacuvaj_bp:
+                if not f_br.strip():
+                    st.error("Broj posla je obavezan!")
+                else:
+                    if stari is None:
+                        ok = execute_db(
+                            """INSERT INTO Brojevi_posla
+                               (Br_posla, Datum, Inspektor, Vrsta_posla, Vrsta_robe, Roba,
+                                Klijent, Mesto_klijenta, Klijent_2, Mesto_klijenta_2,
+                                Mesto_kontrole, Mesto, Status_naloga, Izvoz, Napomena, Izmena_statusa)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                            (
+                                f_br.strip(), f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
+                                f_klijent.strip(), f_mesto_kl.strip(), f_klijent_2.strip(), f_mesto_kl_2.strip(),
+                                f_mesto_kont.strip(), f_mesto.strip(), f_status, f_izvoz.strip(), f_napomena.strip(),
+                                f"{ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
+                            )
+                        )
+                    else:
+                        izmena_info = stari.get("Izmena_statusa")
+                        if val_str(stari, "Status_naloga", "") != f_status:
+                            izmena_info = f"{f_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
+                        ok = execute_db(
+                            """UPDATE Brojevi_posla SET
+                               Br_posla=%s, Datum=%s, Inspektor=%s, Vrsta_posla=%s, Vrsta_robe=%s, Roba=%s,
+                               Klijent=%s, Mesto_klijenta=%s, Klijent_2=%s, Mesto_klijenta_2=%s,
+                               Mesto_kontrole=%s, Mesto=%s, Status_naloga=%s, Izvoz=%s, Napomena=%s, Izmena_statusa=%s
+                               WHERE id=%s""",
+                            (
+                                f_br.strip(), f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
+                                f_klijent.strip(), f_mesto_kl.strip(), f_klijent_2.strip(), f_mesto_kl_2.strip(),
+                                f_mesto_kont.strip(), f_mesto.strip(), f_status, f_izvoz.strip(), f_napomena.strip(),
+                                izmena_info, int(edit_id)
+                            )
+                        )
+
+                    if ok:
+                        st.session_state["prikazi_formu_bp"] = False
+                        st.session_state["edit_bp_id"] = None
+                        st.success(f"✅ Nalog {f_br.strip()} je uspešno sačuvan!")
+                        st.rerun()
+st.markdown("---")
 if df_svi.empty:
     st.info("Trenutno nema unetih naloga u tabeli Brojevi_posla.")
-    df_otvoreni = pd.DataFrame()
-else:
-    mask_otvoreni = df_svi["Status_naloga"].fillna("").astype(str).str.strip().str.lower().str.startswith("otvoren")
-    df_otvoreni = df_svi[mask_otvoreni].copy()
+    st.stop()
 
-prikazi_sve_admin = False
-if is_admin and not df_svi.empty:
-    prikazi_sve_admin = st.checkbox("👁️ Prikaži i zatvorene / ostale naloge (samo za administratore)", value=False)
+mask_otvoreni = df_svi["Status_naloga"].fillna("").astype(str).str.strip().str.lower().str.startswith("otvoren")
+df_radni = df_svi[mask_otvoreni].copy()
 
-df_radni = df_svi.copy() if prikazi_sve_admin else df_otvoreni.copy()
+if is_admin:
+    if st.checkbox("👁️ Prikaži i zatvorene / ostale naloge (Admin)", value=False):
+        df_radni = df_svi.copy()
 
 pretraga = st.text_input(
     "🔎 Pretraga (broj posla, klijent, mesto, kultura/roba, inspektor, vrsta posla...):",
@@ -65,178 +192,69 @@ if not df_radni.empty and pretraga:
         norm_serija = df_radni[kolone_pretraga].fillna("").astype(str).agg(" ".join, axis=1).apply(normalizuj_tekst)
         df_radni = df_radni[norm_serija.apply(lambda txt: all(d in txt for d in delovi))]
 
-st.caption(f"Prikazano naloga: **{len(df_radni)}**")
+st.markdown("---")
+st.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
 
-if not df_radni.empty:
-    sakrij_kolone = {"id", "title", "izmena_statusa"}
-    vidljive_kolone = [c for c in df_radni.columns if c.lower() not in sakrij_kolone]
-    df_prikaz = df_radni[vidljive_kolone].copy()
-    if "Datum" in df_prikaz.columns:
-        df_prikaz["Datum"] = pd.to_datetime(df_prikaz["Datum"], errors="coerce").dt.strftime("%d.%m.%Y.").fillna("")
-    st.dataframe(df_prikaz, use_container_width=True, hide_index=True)
-else:
+if df_radni.empty:
     st.warning("Nema otvorenih naloga koji odgovaraju zadatoj pretrazi.")
-if is_admin:
-    st.markdown("---")
-    st.subheader("🛠️ Upravljanje nalozima (Admin)")
+else:
+    for _, red in df_radni.iterrows():
+        bp_id = int(red["id"])
+        br_posla = val_str(red, "Br_posla")
+        dt_val = pd.to_datetime(red.get("Datum"), errors="coerce")
+        datum_str = dt_val.strftime("%d.%m.%Y.") if pd.notnull(dt_val) else "-"
+        inspektor = val_str(red, "Inspektor")
+        vrsta_posla = val_str(red, "Vrsta_posla")
+        vrsta_robe = val_str(red, "Vrsta_robe")
+        roba = val_str(red, "Roba")
 
-    for klj in ["prikazi_dodaj_bp", "prikazi_edit_bp"]:
-        if klj not in st.session_state:
-            st.session_state[klj] = False
+        klijent = val_str(red, "Klijent")
+        mesto_kl = val_str(red, "Mesto_klijenta", "")
+        klijent_pun = f"{klijent} ({mesto_kl})" if mesto_kl else klijent
 
-    c_btn1, c_btn2 = st.columns(2)
-    with c_btn1:
-        if st.button("➕ Dodaj novi broj posla", type="primary", use_container_width=True):
-            st.session_state["prikazi_dodaj_bp"] = not st.session_state["prikazi_dodaj_bp"]
-            st.session_state["prikazi_edit_bp"] = False
-    with c_btn2:
-        if not df_svi.empty:
-            if st.button("✏️ Izmeni / Obriši postojeći nalog", use_container_width=True):
-                st.session_state["prikazi_edit_bp"] = not st.session_state["prikazi_edit_bp"]
-                st.session_state["prikazi_dodaj_bp"] = False
+        klijent_2 = val_str(red, "Klijent_2", "")
+        mesto_kl_2 = val_str(red, "Mesto_klijenta_2", "")
+        klijent_2_pun = f"{klijent_2} ({mesto_kl_2})" if (klijent_2 and mesto_kl_2) else klijent_2
 
-    if st.session_state["prikazi_dodaj_bp"]:
-        with st.form("form_dodaj_broj_posla"):
-            st.markdown("#### ➕ Unos novog naloga")
-            r1_1, r1_2, r1_3, r1_4 = st.columns(4)
-            n_br = r1_1.text_input("Broj posla *:")
-            n_dat = r1_2.date_input("Datum:", value=datetime.now().date())
-            n_insp = r1_3.text_input("Inspektor:")
-            n_status = r1_4.selectbox("Status naloga:", ["Otvoren", "Zatvoren", "Otkazan"])
+        mesto_kontrole = val_str(red, "Mesto_kontrole")
+        mesto = val_str(red, "Mesto")
+        status_naloga = val_str(red, "Status_naloga")
+        izvoz = val_str(red, "Izvoz", "")
+        napomena = val_str(red, "Napomena", "")
 
-            r2_1, r2_2, r2_3, r2_4 = st.columns(4)
-            n_vrsta_p = r2_1.text_input("Vrsta posla:")
-            n_vrsta_r = r2_2.text_input("Vrsta robe:")
-            n_roba = r2_3.text_input("Roba (kultura):")
-            n_izvoz = r2_4.text_input("Izvoz:")
+        st_low = status_naloga.lower()
+        if st_low.startswith("otvoren"):
+            status_prikaz = f"🟢 {status_naloga}"
+        elif st_low.startswith("zatvoren"):
+            status_prikaz = f"🔴 {status_naloga}"
+        else:
+            status_prikaz = status_naloga
 
-            r3_1, r3_2, r3_3, r3_4 = st.columns(4)
-            n_klijent = r3_1.text_input("Klijent:")
-            n_mesto_kl = r3_2.text_input("Mesto klijenta:")
-            n_klijent_2 = r3_3.text_input("Klijent 2:")
-            n_mesto_kl_2 = r3_4.text_input("Mesto klijenta 2:")
+        with st.container(border=True):
+            cols = st.columns([1.2, 1.0, 2.2, 1.6, 1.6, 1.4, 1.0, 0.5] if is_admin else [1.2, 1.0, 2.4, 1.7, 1.7, 1.5, 1.1])
+            cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
+            cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
+            cols[2].markdown(f"**Klijent:**<br>**{klijent_pun}**", unsafe_allow_html=True)
+            cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
+            cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
+            cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole}", unsafe_allow_html=True)
+            cols[6].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
 
-            r4_1, r4_2, r4_3 = st.columns([1.2, 1.2, 2.6])
-            n_mesto_kont = r4_1.text_input("Mesto kontrole:")
-            n_mesto = r4_2.text_input("Mesto:")
-            n_napomena = r4_3.text_input("Napomena:")
-
-            b_s1, b_s2 = st.columns(2)
-            sacuvaj_bp = b_s1.form_submit_button("💾 Sačuvaj nalog", type="primary", use_container_width=True)
-            otkazi_bp = b_s2.form_submit_button("❌ Otkaži", use_container_width=True)
-
-            if otkazi_bp:
-                st.session_state["prikazi_dodaj_bp"] = False
-                st.rerun()
-
-            if sacuvaj_bp:
-                if not n_br.strip():
-                    st.error("Broj posla je obavezan!")
-                else:
-                    ok = execute_db(
-                        """INSERT INTO Brojevi_posla
-                           (Br_posla, Datum, Inspektor, Vrsta_posla, Vrsta_robe, Roba,
-                            Klijent, Mesto_klijenta, Klijent_2, Mesto_klijenta_2,
-                            Mesto_kontrole, Mesto, Status_naloga, Izvoz, Napomena, Izmena_statusa)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                        (
-                            n_br.strip(), n_dat, n_insp.strip(), n_vrsta_p.strip(), n_vrsta_r.strip(), n_roba.strip(),
-                            n_klijent.strip(), n_mesto_kl.strip(), n_klijent_2.strip(), n_mesto_kl_2.strip(),
-                            n_mesto_kont.strip(), n_mesto.strip(), n_status, n_izvoz.strip(), n_napomena.strip(),
-                            f"{ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
-                        )
-                    )
-                    if ok:
-                        st.session_state["prikazi_dodaj_bp"] = False
-                        st.success(f"✅ Nalog {n_br.strip()} je uspešno dodat!")
+            if is_admin:
+                with cols[7]:
+                    if st.button("✏️", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
+                        st.session_state["edit_bp_id"] = bp_id
+                        st.session_state["prikazi_formu_bp"] = True
                         st.rerun()
 
-    if st.session_state["prikazi_edit_bp"] and not df_svi.empty:
-        izvor_edit = df_radni if not df_radni.empty else df_svi
-        mapa_bp = {}
-        for _, r in izvor_edit.iterrows():
-            bid = int(r["id"])
-            oznaka = f"ID {bid} | Br: {r.get('Br_posla') or '-'} | {r.get('Klijent') or '-'} ({r.get('Mesto_klijenta') or '-'}) | {r.get('Status_naloga') or '-'}"
-            mapa_bp[oznaka] = r
+            detalji = [f"👤 Inspektor: {inspektor}"]
+            if mesto != "-":
+                detalji.append(f"📍 Mesto: {mesto}")
+            if klijent_2_pun:
+                detalji.append(f"🏢 Klijent 2: {klijent_2_pun}")
+            if izvoz:
+                detalji.append(f"🚢 Izvoz: {izvoz}")
+            if napomena:
+                detalji.append(f"📝 Napomena: {napomena}")
 
-        izabrani_bp_kljuc = st.selectbox("Izaberi nalog za izmenu ili brisanje:", list(mapa_bp.keys()))
-        stari = mapa_bp[izabrani_bp_kljuc]
-        stari_id = int(stari["id"])
-
-        with st.form("form_izmeni_broj_posla"):
-            st.markdown(f"#### ✏️ Izmena naloga: {stari.get('Br_posla') or stari_id}")
-            e1_1, e1_2, e1_3, e1_4 = st.columns(4)
-            e_br = e1_1.text_input("Broj posla *:", value=str(stari.get("Br_posla") or ""))
-            stari_dat = pd.to_datetime(stari.get("Datum"), errors="coerce")
-            e_dat = e1_2.date_input("Datum:", value=stari_dat.date() if pd.notnull(stari_dat) else datetime.now().date())
-            e_insp = e1_3.text_input("Inspektor:", value=str(stari.get("Inspektor") or ""))
-
-            statusi_opcije = ["Otvoren", "Zatvoren", "Otkazan"]
-            tren_st = str(stari.get("Status_naloga") or "Otvoren").strip()
-            if tren_st and tren_st not in statusi_opcije:
-                statusi_opcije.insert(0, tren_st)
-            e_status = e1_4.selectbox("Status naloga:", statusi_opcije, index=statusi_opcije.index(tren_st) if tren_st in statusi_opcije else 0)
-
-            e2_1, e2_2, e2_3, e2_4 = st.columns(4)
-            e_vrsta_p = e2_1.text_input("Vrsta posla:", value=str(stari.get("Vrsta_posla") or ""))
-            e_vrsta_r = e2_2.text_input("Vrsta robe:", value=str(stari.get("Vrsta_robe") or ""))
-            e_roba = e2_3.text_input("Roba (kultura):", value=str(stari.get("Roba") or ""))
-            e_izvoz = e2_4.text_input("Izvoz:", value=str(stari.get("Izvoz") or ""))
-
-            e3_1, e3_2, e3_3, e3_4 = st.columns(4)
-            e_klijent = e3_1.text_input("Klijent:", value=str(stari.get("Klijent") or ""))
-            e_mesto_kl = e3_2.text_input("Mesto klijenta:", value=str(stari.get("Mesto_klijenta") or ""))
-            e_klijent_2 = e3_3.text_input("Klijent 2:", value=str(stari.get("Klijent_2") or ""))
-            e_mesto_kl_2 = e3_4.text_input("Mesto klijenta 2:", value=str(stari.get("Mesto_klijenta_2") or ""))
-
-            e4_1, e4_2, e4_3 = st.columns([1.2, 1.2, 2.6])
-            e_mesto_kont = e4_1.text_input("Mesto kontrole:", value=str(stari.get("Mesto_kontrole") or ""))
-            e_mesto = e4_2.text_input("Mesto:", value=str(stari.get("Mesto") or ""))
-            e_napomena = e4_3.text_input("Napomena:", value=str(stari.get("Napomena") or ""))
-
-            potvrdi_del_bp = st.checkbox(f"⚠️ Potvrđujem trajno brisanje naloga {stari.get('Br_posla')} iz baze")
-
-            be1, be2, be3 = st.columns(3)
-            sacuvaj_ed_bp = be1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
-            otkazi_ed_bp = be2.form_submit_button("❌ Otkaži", use_container_width=True)
-            obrisi_ed_bp = be3.form_submit_button("🗑️ Obriši nalog", use_container_width=True)
-
-            if otkazi_ed_bp:
-                st.session_state["prikazi_edit_bp"] = False
-                st.rerun()
-
-            if obrisi_ed_bp:
-                if not potvrdi_del_bp:
-                    st.warning("Prvo štikliraj potvrdu brisanja iznad!")
-                else:
-                    ok = execute_db("DELETE FROM Brojevi_posla WHERE id = %s", (stari_id,))
-                    if ok:
-                        st.session_state["prikazi_edit_bp"] = False
-                        st.success("✅ Nalog je obrisan iz baze!")
-                        st.rerun()
-
-            if sacuvaj_ed_bp:
-                if not e_br.strip():
-                    st.error("Broj posla je obavezan!")
-                else:
-                    izmena_info = stari.get("Izmena_statusa")
-                    if str(stari.get("Status_naloga") or "").strip() != e_status:
-                        izmena_info = f"{e_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
-
-                    ok = execute_db(
-                        """UPDATE Brojevi_posla SET
-                           Br_posla=%s, Datum=%s, Inspektor=%s, Vrsta_posla=%s, Vrsta_robe=%s, Roba=%s,
-                           Klijent=%s, Mesto_klijenta=%s, Klijent_2=%s, Mesto_klijenta_2=%s,
-                           Mesto_kontrole=%s, Mesto=%s, Status_naloga=%s, Izvoz=%s, Napomena=%s, Izmena_statusa=%s
-                           WHERE id=%s""",
-                        (
-                            e_br.strip(), e_dat, e_insp.strip(), e_vrsta_p.strip(), e_vrsta_r.strip(), e_roba.strip(),
-                            e_klijent.strip(), e_mesto_kl.strip(), e_klijent_2.strip(), e_mesto_kl_2.strip(),
-                            e_mesto_kont.strip(), e_mesto.strip(), e_status, e_izvoz.strip(), e_napomena.strip(),
-                            izmena_info, stari_id
-                        )
-                    )
-                    if ok:
-                        st.session_state["prikazi_edit_bp"] = False
-                        st.success(f"✅ Izmene za nalog {e_br.strip()} su sačuvane!")
-                        st.rerun()
+            st.caption("  |  ".join(detalji))
