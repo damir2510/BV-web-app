@@ -1,4 +1,12 @@
 import streamlit as st
+from pristup import (
+    proveri_pristup,
+    naziv_uloge,
+    NIVO_ADMINISTRATOR,
+    NIVO_ZAPOSLENI,
+    NIVO_SARADNIK,
+    NIVO_GOST,
+)
 
 st.set_page_config(page_title="Početna - BV Sistem", layout="wide")
 
@@ -27,63 +35,67 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-if 'ulogovan' not in st.session_state or not st.session_state['ulogovan']:
-    st.switch_page("glavna.py")
-    st.stop()
-
-is_admin = int(st.session_state.get('is_premium', 0)) == 1
+nivo = proveri_pristup(NIVO_GOST)
+is_admin = nivo >= NIVO_ADMINISTRATOR
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
+st.sidebar.caption(f"Nivo: {naziv_uloge(nivo)}")
+
 if st.sidebar.button("🚪 Odjavi se", use_container_width=True):
     st.session_state['ulogovan'] = False
     if "sesija" in st.query_params:
         del st.query_params["sesija"]
     st.rerun()
-if st.sidebar.button("👤 Moj profil", use_container_width=True):
+
+tekst_profil = "👥 Profil i korisnici" if is_admin else "👤 Moj profil"
+if st.sidebar.button(tekst_profil, use_container_width=True):
     st.switch_page("pages/profil.py")
 
 st.markdown("<h1 style='text-align: center; margin-bottom: 5px;'>🏢 Poslovni Portal</h1>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center; color: gray; margin-bottom: 30px;'>Izaberite oblast za rad</p>", unsafe_allow_html=True)
 
-# --- GLAVNI MODULI (ZA SVE KORISNIKE) ---
-c1, c2, c3 = st.columns(3)
-with c1:
-    if st.button("⚙️\n\n**OPREMA**\n\nEvidencija, kartoni i mapa", use_container_width=True):
-        st.switch_page("pages/oprema.py")
-with c2:
-    if st.button("🔢\n\n**BROJEVI POSLA**\n\nPregled i evidencija poslova", use_container_width=True):
-        st.info("Stranica 'Brojevi posla' je u pripremi.")
-with c3:
-    if st.button("📜\n\n**STANDARDI**\n\nVažeći standardi i norme", use_container_width=True):
-        st.switch_page("pages/standardi.py")
+# --- GLAVNI MODULI PREMA NIVOU PRISTUPA ---
+moduli = []
 
+if nivo >= NIVO_SARADNIK:
+    moduli.append(("⚙️\n\n**OPREMA**\n\nEvidencija, kartoni i mapa", "pages/oprema.py", None))
 
-st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
+if nivo >= NIVO_ZAPOSLENI:
+    moduli.append(("🔢\n\n**BROJEVI POSLA**\n\nPregled i evidencija poslova", None, "Stranica 'Brojevi posla' je u pripremi."))
 
-c4, c5, c6 = st.columns(3)
-with c4:
-    if st.button("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", use_container_width=True):
-        st.info("Stranica 'Procedure' je u pripremi.")
-with c5:
-    if st.button("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", use_container_width=True):
-        st.switch_page("pages/uputstva.py")
+if nivo >= NIVO_GOST:
+    moduli.append(("📜\n\n**STANDARDI**\n\nVažeći standardi i norme", "pages/standardi.py", None))
 
-with c6:
-    if st.button("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", use_container_width=True):
-        st.info("Stranica 'Obrasci' je u pripremi.")
+if nivo >= NIVO_SARADNIK:
+    moduli.append(("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", None, "Stranica 'Procedure' je u pripremi."))
 
-# --- ADMIN MODULI (SAMO ZA is_premium == 1) ---
+if nivo >= NIVO_GOST:
+    moduli.append(("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", "pages/uputstva.py", None))
+
+if nivo >= NIVO_SARADNIK:
+    moduli.append(("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", None, "Stranica 'Obrasci' je u pripremi."))
+
+for i in range(0, len(moduli), 3):
+    red = moduli[i:i + 3]
+    kolone = st.columns(3)
+    for idx, (labela, putanja, info_poruka) in enumerate(red):
+        with kolone[idx]:
+            if st.button(labela, key=f"mod_btn_{i}_{idx}", use_container_width=True):
+                if putanja:
+                    st.switch_page(putanja)
+                elif info_poruka:
+                    st.info(info_poruka)
+    st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
+
+# --- ADMIN MODULI (ZA Administrator (1) i Admin najviši (2)) ---
 if is_admin:
     st.markdown("---")
     st.markdown("### 🔐 Administracija")
-    ca1, ca2, ca3 = st.columns(3)
+    ca1, ca2 = st.columns(2)
     with ca1:
         if st.button("🔍\n\n**INTERNE PROVERE**\n\nKontrola i zapisnici provera", use_container_width=True):
             st.info("Stranica 'Interne provere' je u pripremi.")
     with ca2:
-        if st.button("👥\n\n**DODAJ KORISNIKA**\n\nUpravljanje zaposlenima i pristupom", use_container_width=True):
-            st.switch_page("pages/korisnici.py")
-    with ca3:
         if st.button("🆕\n\n**NOVI NALOG**\n\nKreiranje novog naloga / klijenta", use_container_width=True):
             st.info("Stranica 'Novi nalog' je u pripremi.")
