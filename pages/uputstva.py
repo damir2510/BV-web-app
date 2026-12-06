@@ -10,15 +10,14 @@ from db_utils import run_query, execute_db
 from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMIN_NAJVISI
 
 st.set_page_config(page_title="Tehnička Uputstva - BV Sistem", layout="wide")
-
 st.markdown("""
     <style>
-        nivo = proveri_pristup(NIVO_SARADNIK)
-        is_admin = nivo >= NIVO_ADMIN_NAJVISI
-
         [data-testid="stSidebarNav"] ul { display: none; }
     </style>
 """, unsafe_allow_html=True)
+
+nivo = proveri_pristup(NIVO_SARADNIK)
+is_admin = nivo >= NIVO_ADMIN_NAJVISI
 
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 
