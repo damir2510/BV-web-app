@@ -5,20 +5,25 @@ import re
 from datetime import datetime
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseUpload
+from googleapiclient.http import MediaIoBaseUpload 
 from db_utils import run_query, execute_db
+from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMIN_NAJVISI
+
+
+is_admin = int(st.session_state.get('is_premium', 0)) == 1
 
 st.set_page_config(page_title="Tehnička Uputstva - BV Sistem", layout="wide")
 
 st.markdown("""
     <style>
+        nivo = proveri_pristup(NIVO_SARADNIK)
+        is_admin = nivo >= NIVO_ADMIN_NAJVISI
+
         [data-testid="stSidebarNav"] ul { display: none; }
     </style>
 """, unsafe_allow_html=True)
 
-if 'ulogovan' not in st.session_state or not st.session_state['ulogovan']:
-    st.switch_page("glavna.py")
-    st.stop()
+
 
 is_admin = int(st.session_state.get('is_premium', 0)) == 1
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
