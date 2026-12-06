@@ -7,7 +7,7 @@ import json
 import calendar
 import requests
 import openpyxl
-from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMINISTRATOR
+from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMIN_NAJVISI
 from copy import copy
 from datetime import datetime
 from db_utils import run_query, get_conn, execute_db
@@ -431,7 +431,7 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
 
 
 nivo = proveri_pristup(NIVO_SARADNIK)
-is_admin = nivo >= NIVO_ADMINISTRATOR
+is_admin = nivo >= NIVO_ADMIN_NAJVISI
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 
 st.markdown("<h1 style='text-align: center;'>Oprema</h1>", unsafe_allow_html=True)
