@@ -26,6 +26,7 @@ if not st.session_state['ulogovan'] and "sesija" in st.query_params:
 p_pocetna = st.Page("pages/pocetna.py", title="Početna", icon="🏠", default=True)
 p_oprema = st.Page("pages/oprema.py", title="Oprema", icon="⚙️")
 p_mapa = st.Page("pages/mapa_opreme.py", title="Mapa", icon="🗺️")
+p_brojevi = st.Page("pages/brojevi_posla.py", title="Brojevi posla", icon="🔢")
 p_standardi = st.Page("pages/standardi.py", title="Standardi", icon="📜")
 p_uputstva = st.Page("pages/uputstva.py", title="Uputstva", icon="📖")
 p_profil = st.Page("pages/profil.py", title="Moj profil", icon="👤")
