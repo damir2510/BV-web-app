@@ -13,31 +13,39 @@ def napravi_token(korisnik, lozinka):
 # Automatska provera trajne prijave ako tab dugo stoji otvoren ili se osveži stranica
 if not st.session_state['ulogovan'] and "sesija" in st.query_params:
     sacuvani_token = st.query_params["sesija"]
-    svi_korisnici = run_query("SELECT korisnicko_ime, lozinka, ime_prezime, is_premium FROM zaposleni")
+    svi_korisnici = run_query("SELECT id, korisnicko_ime, lozinka, ime_prezime, is_premium FROM zaposleni WHERE aktivan = 1")
     if not svi_korisnici.empty:
         for _, row in svi_korisnici.iterrows():
             if napravi_token(row['korisnicko_ime'], row['lozinka']) == sacuvani_token:
                 st.session_state['ulogovan'] = True
+                st.session_state['user_id'] = int(row['id'])
                 st.session_state['is_premium'] = int(row['is_premium'])
                 st.session_state['ime_korisnika'] = row['ime_prezime']
                 break
 
-p_oprema = st.Page("pages/oprema.py", title="Oprema", icon="🔍")
+p_pocetna = st.Page("pages/pocetna.py", title="Početna", icon="🏠", default=True)
+p_oprema = st.Page("pages/oprema.py", title="Oprema", icon="⚙️")
 p_mapa = st.Page("pages/mapa_opreme.py", title="Mapa", icon="🗺️")
+p_standardi = st.Page("pages/standardi.py", title="Standardi", icon="📜")
+p_uputstva = st.Page("pages/uputstva.py", title="Uputstva", icon="📖")
+p_profil = st.Page("pages/profil.py", title="Moj profil", icon="👤")
 
 def izvrsi_prijava():
     u = st.session_state.korisnik_input
     p = st.session_state.lozinka_input
-    res = run_query("SELECT ime_prezime, is_premium FROM zaposleni WHERE korisnicko_ime = %s AND lozinka = %s", (u, p))
+    res = run_query(
+        "SELECT id, ime_prezime, is_premium FROM zaposleni WHERE korisnicko_ime = %s AND lozinka = %s AND aktivan = 1",
+        (u, p)
+    )
     if not res.empty:
         st.session_state['ulogovan'] = True
         korisnik_red = next(iter(res.to_dict(orient='records')))
+        st.session_state['user_id'] = int(korisnik_red['id'])
         st.session_state['is_premium'] = int(korisnik_red['is_premium'])
         st.session_state['ime_korisnika'] = korisnik_red['ime_prezime']
         st.query_params["sesija"] = napravi_token(u, p)
-        st.switch_page("pages/pocetna.py")
     else:
-        st.error("❌ Pogrešno korisničko ime ili lozinka!")
+        st.error("❌ Pogrešno korisničko ime, lozinka ili je nalog neaktivan!")
 
 if not st.session_state['ulogovan']:
     st.markdown("<style>[data-testid='stSidebar'] {display:none;}</style>", unsafe_allow_html=True)
@@ -51,5 +59,5 @@ if not st.session_state['ulogovan']:
         if st.button("🚀 PRIJAVI SE", use_container_width=True, type="primary"):
             izvrsi_prijava()
 else:
-    pg = st.navigation([p_oprema, p_mapa])
+    pg = st.navigation([p_pocetna, p_oprema, p_mapa, p_standardi, p_uputstva, p_profil])
     pg.run()
