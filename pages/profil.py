@@ -7,7 +7,6 @@ from pristup import (
     naziv_uloge,
     ULOGE_MAPA,
     NIVO_GOST,
-    NIVO_ADMINISTRATOR,
     NIVO_ADMIN_NAJVISI,
 )
 
@@ -65,6 +64,7 @@ def generisi_inicijale_i_korisnicko(ime_prezime, postojeca_kor_imena):
         brojac += 1
 
     return inicijali, konacni_user
+
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
     st.switch_page("pages/pocetna.py")
@@ -94,8 +94,7 @@ if df_user.empty:
 korisnik = df_user.iloc[0]
 stvarni_id = int(korisnik["id"])
 trenutni_nivo_korisnika = int(korisnik["is_premium"] if pd.notna(korisnik["is_premium"]) else 0)
-is_admin = trenutni_nivo_korisnika >= NIVO_ADMINISTRATOR
-is_super_admin = trenutni_nivo_korisnika >= NIVO_ADMIN_NAJVISI
+is_admin = trenutni_nivo_korisnika >= NIVO_ADMIN_NAJVISI
 
 trenutna_lozinka_baza = str(korisnik["lozinka"]) if pd.notna(korisnik["lozinka"]) else ""
 trenutni_telefon = str(korisnik["telefon"]) if pd.notna(korisnik["telefon"]) else ""
@@ -187,7 +186,7 @@ if is_admin:
             else:
                 st.caption("Korisničko ime (npr. pcobanov) i inicijali (npr. PC) se automatski generišu iz imena i prezimena. Početna šifra je 1234.")
 
-            dostupni_nivoi = [2, 1, 0, -1, -2] if is_super_admin else [1, 0, -1, -2]
+            dostupni_nivoi = [2, 1, 0, -1, -2]
             opcije_uloga = [ULOGE_MAPA[n] for n in dostupni_nivoi]
 
             trenutni_nivo_red = int(zap_red["is_premium"]) if (zap_red is not None and pd.notna(zap_red["is_premium"])) else 0
@@ -276,7 +275,6 @@ if is_admin:
         nivo_reda = int(r["is_premium"] if pd.notna(r["is_premium"]) else 0)
         status_txt = "🟢 Aktivan" if je_aktivan else "🔴 Neaktivan"
         uloga_txt = naziv_uloge(nivo_reda)
-        dozvoljena_izmena_reda = is_super_admin or (nivo_reda < NIVO_ADMIN_NAJVISI)
 
         with st.container(border=True):
             c1, c2, c3, c4, c5, c6, c7 = st.columns([2.2, 1.3, 1.2, 1.3, 1.1, 0.5, 0.5])
@@ -287,14 +285,13 @@ if is_admin:
             c5.markdown(f"**Sat / Km:**<br>{r['cena_sata'] or 0} / {r['cena_km'] or 0}", unsafe_allow_html=True)
 
             with c6:
-                if dozvoljena_izmena_reda:
-                    if st.button("✏️", key=f"edit_zap_{zid}", help="Izmeni korisnika / promeni šifru"):
-                        st.session_state["edit_zaposleni_id"] = zid
-                        st.session_state["prikazi_formu_zaposleni"] = True
-                        st.rerun()
+                if st.button("✏️", key=f"edit_zap_{zid}", help="Izmeni korisnika / promeni šifru"):
+                    st.session_state["edit_zaposleni_id"] = zid
+                    st.session_state["prikazi_formu_zaposleni"] = True
+                    st.rerun()
 
             with c7:
-                if zid != stvarni_id and dozvoljena_izmena_reda:
+                if zid != stvarni_id:
                     if st.button("🗑️", key=f"del_zap_{zid}", help="Obriši korisnika"):
                         execute_db("DELETE FROM zaposleni WHERE id = %s", (zid,))
                         st.rerun()
