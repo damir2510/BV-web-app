@@ -7,6 +7,7 @@ import json
 import calendar
 import requests
 import openpyxl
+from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMINISTRATOR
 from copy import copy
 from datetime import datetime
 from db_utils import run_query, get_conn, execute_db
@@ -429,25 +430,17 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     return buffer.getvalue()
 
 
-if 'ulogovan' not in st.session_state or not st.session_state['ulogovan']:
-    st.switch_page("glavna.py")
-    st.stop()
-
-is_admin = int(st.session_state.get('is_premium', 0)) == 1
+nivo = proveri_pristup(NIVO_SARADNIK)
+is_admin = nivo >= NIVO_ADMINISTRATOR
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 
 st.markdown("<h1 style='text-align: center;'>Oprema</h1>", unsafe_allow_html=True)
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 
-# 1. Odjavi se i Otvori Mapu na vrhu
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
     st.switch_page("pages/pocetna.py")
 
-    st.session_state['ulogovan'] = False
-    if "sesija" in st.query_params:
-        del st.query_params["sesija"]
-    st.rerun()
 
 if st.sidebar.button("🗺️ Otvori Mapu", use_container_width=True):
     st.switch_page("pages/mapa_opreme.py")
