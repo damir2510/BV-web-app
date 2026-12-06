@@ -2,8 +2,7 @@ import streamlit as st
 from pristup import (
     proveri_pristup,
     naziv_uloge,
-    NIVO_ADMINISTRATOR,
-    NIVO_ZAPOSLENI,
+    NIVO_ADMIN_NAJVISI,
     NIVO_SARADNIK,
     NIVO_GOST,
 )
@@ -36,7 +35,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 nivo = proveri_pristup(NIVO_GOST)
-is_admin = nivo >= NIVO_ADMINISTRATOR
+is_admin = nivo >= NIVO_ADMIN_NAJVISI
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
@@ -55,26 +54,18 @@ if st.sidebar.button(tekst_profil, use_container_width=True):
 st.markdown("<h1 style='text-align: center; margin-bottom: 5px;'>🏢 Poslovni Portal</h1>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center; color: gray; margin-bottom: 30px;'>Izaberite oblast za rad</p>", unsafe_allow_html=True)
 
-# --- GLAVNI MODULI PREMA NIVOU PRISTUPA ---
+# --- GLAVNI MODULI (Svi osim Gosta imaju pristup napravljenim stranicama) ---
 moduli = []
 
 if nivo >= NIVO_SARADNIK:
     moduli.append(("⚙️\n\n**OPREMA**\n\nEvidencija, kartoni i mapa", "pages/oprema.py", None))
-
-if nivo >= NIVO_ZAPOSLENI:
     moduli.append(("🔢\n\n**BROJEVI POSLA**\n\nPregled i evidencija poslova", None, "Stranica 'Brojevi posla' je u pripremi."))
-
-if nivo >= NIVO_GOST:
     moduli.append(("📜\n\n**STANDARDI**\n\nVažeći standardi i norme", "pages/standardi.py", None))
-
-if nivo >= NIVO_SARADNIK:
     moduli.append(("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", None, "Stranica 'Procedure' je u pripremi."))
-
-if nivo >= NIVO_GOST:
     moduli.append(("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", "pages/uputstva.py", None))
-
-if nivo >= NIVO_SARADNIK:
     moduli.append(("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", None, "Stranica 'Obrasci' je u pripremi."))
+else:
+    st.info("👁️ Prijavljeni ste kao **Gost**. Trenutno nemate pristup poslovnim modulima — u levom meniju možete urediti svoj profil.")
 
 for i in range(0, len(moduli), 3):
     red = moduli[i:i + 3]
@@ -88,7 +79,7 @@ for i in range(0, len(moduli), 3):
                     st.info(info_poruka)
     st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
 
-# --- ADMIN MODULI (ZA Administrator (1) i Admin najviši (2)) ---
+# --- ADMIN MODULI (SAMO ZA Admin najviši = 2) ---
 if is_admin:
     st.markdown("---")
     st.markdown("### 🔐 Administracija")
