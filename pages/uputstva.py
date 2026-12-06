@@ -207,3 +207,87 @@ st.dataframe(
     hide_index=True,
     column_config=kolone_config
 )
+if is_admin and not df_filtrirano.empty:
+    st.markdown("---")
+    st.subheader("✏️ Izmena / Zamena fajla i Brisanje uputstva (Admin)")
+
+    opcije_uputstva = {}
+    mapa_redova = {}
+    for _, r in df_filtrirano.iterrows():
+        uid = int(r["id"])
+        model_txt = str(r.get("naziv_proizvodjac") or "-")
+        naziv_txt = str(r.get("naziv_uputstva") or r.get("naziv_fajla") or "-")
+        kljuc = f"ID {uid} | {model_txt} — {naziv_txt}"
+        opcije_uputstva[kljuc] = uid
+        mapa_redova[uid] = r
+
+    izabrano_kljuc = st.selectbox(
+        "Izaberi uputstvo za izmenu ili brisanje:",
+        list(opcije_uputstva.keys()),
+        key="sel_edit_uputstva"
+    )
+    izabrani_uid = opcije_uputstva[izabrano_kljuc]
+    stari_red = mapa_redova[izabrani_uid]
+
+    stari_model = str(stari_red.get("naziv_proizvodjac") or "")
+    stari_naziv = str(stari_red.get("naziv_uputstva") or stari_red.get("naziv_fajla") or "")
+    stari_link = str(stari_red.get("link_dokumenta") or "")
+
+    with st.form("form_izmena_uputstva_admin"):
+        c_ed1, c_ed2 = st.columns(2)
+        novi_model_edit = c_ed1.text_input("Vrsta / model aparata *:", value=stari_model)
+        novi_naziv_edit = c_ed2.text_input("Naziv uputstva *:", value=stari_naziv)
+
+        novi_fajl_edit = st.file_uploader(
+            "Zameni fajl novim (opciono — ostavi prazno ako zadržavaš postojeći fajl):",
+            type=["pdf", "docx", "doc", "xlsx", "xls", "jpg", "jpeg", "png"]
+        )
+
+        potvrda_brisanja = st.checkbox("⚠️ Potvrđujem trajno brisanje ovog uputstva iz baze")
+
+        b_ed1, b_ed2 = st.columns(2)
+        sacuvaj_izmenu_up = b_ed1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
+        obrisi_up_btn = b_ed2.form_submit_button("🗑️ Obriši uputstvo", use_container_width=True)
+
+        if sacuvaj_izmenu_up:
+            if not novi_model_edit.strip() or not novi_naziv_edit.strip():
+                st.error("Aparat i naziv uputstva su obavezni!")
+            else:
+                konacni_link = stari_link
+                if novi_fajl_edit is not None:
+                    with st.spinner("Otpremanje novog fajla na Google Drive..."):
+                        try:
+                            konacni_link = upload_uputstvo_na_drive(
+                                novi_fajl_edit, novi_model_edit.strip(), novi_naziv_edit.strip()
+                            )
+                        except Exception as e:
+                            st.error(f"Greška pri slanju novog fajla na Drive: {e}")
+                            st.stop()
+
+                if "naziv_uputstva" in df_filtrirano.columns:
+                    ok = execute_db(
+                        "UPDATE uputstva_aparata SET naziv_proizvodjac=%s, naziv_uputstva=%s, link_dokumenta=%s WHERE id=%s",
+                        (novi_model_edit.strip(), novi_naziv_edit.strip(), konacni_link, izabrani_uid)
+                    )
+                else:
+                    ok = execute_db(
+                        "UPDATE uputstva_aparata SET naziv_proizvodjac=%s, naziv_fajla=%s, link_dokumenta=%s WHERE id=%s",
+                        (novi_model_edit.strip(), novi_naziv_edit.strip(), konacni_link, izabrani_uid)
+                    )
+
+                if ok:
+                    st.success("✅ Uputstvo je uspešno ažurirano!")
+                    st.rerun()
+                else:
+                    st.error("Greška pri upisu u bazu.")
+
+        if obrisi_up_btn:
+            if not potvrda_brisanja:
+                st.warning("Prvo štikliraj potvrdu brisanja iznad!")
+            else:
+                ok = execute_db("DELETE FROM uputstva_aparata WHERE id = %s", (izabrani_uid,))
+                if ok:
+                    st.success("✅ Uputstvo je obrisano!")
+                    st.rerun()
+                else:
+                    st.error("Greška pri brisanju iz baze.")
