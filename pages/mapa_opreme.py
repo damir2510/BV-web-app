@@ -3,19 +3,20 @@ import pandas as pd
 import folium
 from streamlit_folium import st_folium
 from db_utils import run_query
+from pristup import proveri_pristup, NIVO_SARADNIK
+
 
 st.set_page_config(page_title="Mapa Opreme", layout="wide")
 
 st.markdown("""
     <style>
+        proveri_pristup(NIVO_SARADNIK)
         [data-testid="stSidebarNav"] ul { display: none; }
         .stMain { padding: 0rem; }
     </style>
 """, unsafe_allow_html=True)
 
-if 'ulogovan' not in st.session_state or not st.session_state['ulogovan']:
-    st.switch_page("glavna.py")
-    st.stop()
+
 
 if st.sidebar.button("⬅️ Nazad na Pregled", use_container_width=True):
     st.switch_page("pages/oprema.py")
