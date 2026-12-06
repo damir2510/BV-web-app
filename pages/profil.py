@@ -100,6 +100,38 @@ with c_forma:
                 st.rerun()
             else:
                 st.error("Greška pri čuvanju podataka.")
+import re
+
+def ocisti_srpska_slova(tekst):
+    zamene = {'č': 'c', 'ć': 'c', 'ž': 'z', 'š': 's', 'đ': 'dj',
+              'Č': 'C', 'Ć': 'C', 'Ž': 'Z', 'Š': 'S', 'Đ': 'Dj'}
+    for k, v in zamene.items():
+        tekst = tekst.replace(k, v)
+    return tekst
+
+def generisi_inicijale_i_korisnicko(ime_prezime, postojeca_kor_imena):
+    cisto = ocisti_srpska_slova(ime_prezime.strip())
+    delovi = [re.sub(r'[^a-zA-Z0-9]', '', d) for d in cisto.split() if re.sub(r'[^a-zA-Z0-9]', '', d)]
+
+    if not delovi:
+        inicijali = "XX"
+        baza_user = "korisnik"
+    elif len(delovi) == 1:
+        inicijali = delovi[0][:2].upper()
+        baza_user = delovi[0].lower()
+    else:
+        inicijali = (delovi[0][0] + delovi[-1][0]).upper()
+        baza_user = f"{delovi[0].lower()}.{delovi[-1].lower()}"
+
+    konacni_user = baza_user
+    brojac = 2
+    postojeci_set = {str(u).strip().lower() for u in postojeca_kor_imena if pd.notna(u)}
+    while konacni_user.lower() in postojeci_set:
+        konacni_user = f"{baza_user}{brojac}"
+        brojac += 1
+
+    return inicijali, konacni_user
+
 if is_admin:
     st.markdown("---")
     st.title("👥 Upravljanje zaposlenima (Admin)")
@@ -124,18 +156,21 @@ if is_admin:
         with st.form("forma_admin_zaposleni"):
             st.markdown(f"#### {'✏️ Izmena zaposlenog: ' + str(zap_red['ime_prezime']) if zap_red is not None else '📥 Unos novog zaposlenog'}")
 
-            r1_1, r1_2, r1_3, r1_4 = st.columns([2, 1.5, 1, 1.5])
+            r1_1, r1_2, r1_3 = st.columns([2.2, 1.5, 1.5])
             ime_val = r1_1.text_input("Ime i prezime *:", value=str(zap_red["ime_prezime"]) if zap_red is not None and pd.notna(zap_red["ime_prezime"]) else "")
-            kor_ime_val = r1_2.text_input("Korisničko ime *:", value=str(zap_red["korisnicko_ime"]) if zap_red is not None and pd.notna(zap_red["korisnicko_ime"]) else "")
-            inicijali_val = r1_3.text_input("Inicijali:", value=str(zap_red["inicijali"]) if zap_red is not None and pd.notna(zap_red["inicijali"]) else "")
-            tel_val = r1_4.text_input("Telefon:", value=str(zap_red["telefon"]) if zap_red is not None and pd.notna(zap_red["telefon"]) else "")
+            tel_val = r1_2.text_input("Telefon:", value=str(zap_red["telefon"]) if zap_red is not None and pd.notna(zap_red["telefon"]) else "")
+            lozinka_val = r1_3.text_input("Lozinka *:", value=str(zap_red["lozinka"]) if zap_red is not None and pd.notna(zap_red["lozinka"]) else "")
 
-            r2_1, r2_2, r2_3 = st.columns([2, 1.2, 1.2])
-            lozinka_val = r2_1.text_input("Lozinka * (ovde menjaš kada neko zaboravi šifru):", value=str(zap_red["lozinka"]) if zap_red is not None and pd.notna(zap_red["lozinka"]) else "")
+            if zap_red is not None:
+                st.caption(f"Automatski dodeljeno: Korisničko ime **`{zap_red['korisnicko_ime']}`** | Inicijali **`{zap_red['inicijali']}`**")
+            else:
+                st.caption("Korisničko ime i inicijali se automatski generišu iz imena i prezimena pri čuvanju.")
+
+            r2_1, r2_2 = st.columns([1.5, 1.5])
             uloga_idx = 1 if (zap_red is not None and int(zap_red["is_premium"] or 0) == 1) else 0
-            uloga_val = r2_2.selectbox("Uloga:", ["Zaposleni (0)", "Administrator (1)"], index=uloga_idx)
+            uloga_val = r2_1.selectbox("Uloga:", ["Zaposleni (0)", "Administrator (1)"], index=uloga_idx)
             aktivan_idx = 0 if (zap_red is None or int(zap_red["aktivan"] if pd.notna(zap_red["aktivan"]) else 1) == 1) else 1
-            aktivan_val = r2_3.selectbox("Status:", ["Aktivan (1)", "Neaktivan (0)"], index=aktivan_idx)
+            aktivan_val = r2_2.selectbox("Status:", ["Aktivan (1)", "Neaktivan (0)"], index=aktivan_idx)
 
             r3_1, r3_2, r3_3, r3_4 = st.columns(4)
             cena_sata_val = r3_1.number_input("Cena sata:", value=float(zap_red["cena_sata"]) if zap_red is not None and pd.notna(zap_red["cena_sata"]) else 0.0, step=10.0)
@@ -153,33 +188,43 @@ if is_admin:
                 st.rerun()
 
             if sacuvaj_zap:
-                if not ime_val.strip() or not kor_ime_val.strip() or not lozinka_val.strip():
-                    st.error("Ime i prezime, korisničko ime i lozinka su obavezni!")
+                if not ime_val.strip() or not lozinka_val.strip():
+                    st.error("Ime i prezime i lozinka su obavezni!")
                 else:
                     is_prem_num = 1 if "1" in uloga_val else 0
                     aktivan_num = 1 if "1" in aktivan_val else 0
 
                     if edit_zap_id is None:
+                        auto_inicijali, auto_kor_ime = generisi_inicijale_i_korisnicko(
+                            ime_val, df_svi["korisnicko_ime"].tolist()
+                        )
                         ok = execute_db(
                             """INSERT INTO zaposleni
                                (ime_prezime, telefon, inicijali, cena_sata, cena_km, cena_amortizacija, min_mesecna_cena, aktivan, korisnicko_ime, lozinka, is_premium)
                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                             (
-                                ime_val.strip(), tel_val.strip(), inicijali_val.strip(),
+                                ime_val.strip(), tel_val.strip(), auto_inicijali,
                                 cena_sata_val, cena_km_val, cena_amort_val, min_mes_val,
-                                aktivan_num, kor_ime_val.strip(), lozinka_val.strip(), is_prem_num
+                                aktivan_num, auto_kor_ime, lozinka_val.strip(), is_prem_num
                             )
                         )
                     else:
+                        # Ako je ime promenjeno, osvežava inicijale, a korisničko ime čuva postojeće (osim ako je prazno)
+                        stari_user = str(zap_red["korisnicko_ime"]).strip() if pd.notna(zap_red["korisnicko_ime"]) else ""
+                        novi_inic, predlog_user = generisi_inicijale_i_korisnicko(
+                            ime_val, df_svi[df_svi["id"] != int(edit_zap_id)]["korisnicko_ime"].tolist()
+                        )
+                        konacni_user = stari_user if stari_user else predlog_user
+
                         ok = execute_db(
                             """UPDATE zaposleni SET
                                ime_prezime=%s, telefon=%s, inicijali=%s, cena_sata=%s, cena_km=%s,
                                cena_amortizacija=%s, min_mesecna_cena=%s, aktivan=%s, korisnicko_ime=%s, lozinka=%s, is_premium=%s
                                WHERE id=%s""",
                             (
-                                ime_val.strip(), tel_val.strip(), inicijali_val.strip(),
+                                ime_val.strip(), tel_val.strip(), novi_inic,
                                 cena_sata_val, cena_km_val, cena_amort_val, min_mes_val,
-                                aktivan_num, kor_ime_val.strip(), lozinka_val.strip(), is_prem_num,
+                                aktivan_num, konacni_user, lozinka_val.strip(), is_prem_num,
                                 int(edit_zap_id)
                             )
                         )
