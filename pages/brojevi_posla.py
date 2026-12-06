@@ -162,6 +162,7 @@ if is_admin:
                         st.session_state["edit_bp_id"] = None
                         st.success(f"✅ Nalog {f_br.strip()} je uspešno sačuvan!")
                         st.rerun()
+
 st.markdown("---")
 if df_svi.empty:
     st.info("Trenutno nema unetih naloga u tabeli Brojevi_posla.")
@@ -233,16 +234,26 @@ else:
         vrsta_robe = val_str(red, "Vrsta_robe")
         roba = val_str(red, "Roba")
 
-        klijent = val_str(red, "Klijent")
+        klijent = val_str(red, "Klijent", "")
         mesto_kl = val_str(red, "Mesto_klijenta", "")
-        klijent_pun = f"{klijent} ({mesto_kl})" if mesto_kl else klijent
+        klijent_1_pun = f"{klijent} ({mesto_kl})" if (klijent and mesto_kl) else (klijent or "-")
 
         klijent_2 = val_str(red, "Klijent_2", "")
         mesto_kl_2 = val_str(red, "Mesto_klijenta_2", "")
         klijent_2_pun = f"{klijent_2} ({mesto_kl_2})" if (klijent_2 and mesto_kl_2) else klijent_2
 
-        mesto_kontrole = val_str(red, "Mesto_kontrole")
-        mesto = val_str(red, "Mesto")
+        if klijent_2_pun:
+            klijent_prikaz = f"**{klijent_1_pun}**<br>**{klijent_2_pun}**"
+        else:
+            klijent_prikaz = f"**{klijent_1_pun}**"
+
+        mesto_kontrole = val_str(red, "Mesto_kontrole", "")
+        mesto = val_str(red, "Mesto", "")
+        if mesto_kontrole and mesto:
+            mesto_kontrole_pun = f"{mesto_kontrole} ({mesto})"
+        else:
+            mesto_kontrole_pun = mesto_kontrole or mesto or "-"
+
         status_naloga = val_str(red, "Status_naloga")
         izvoz = val_str(red, "Izvoz", "")
         napomena = val_str(red, "Napomena", "")
@@ -261,10 +272,10 @@ else:
             cols = st.columns([1.2, 1.0, 2.1, 1.5, 1.5, 1.4, 1.0, 0.35, 0.45] if is_admin else [1.2, 1.0, 2.4, 1.7, 1.7, 1.5, 1.1])
             cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
             cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
-            cols[2].markdown(f"**Klijent:**<br>**{klijent_pun}**", unsafe_allow_html=True)
+            cols[2].markdown(f"**Klijent:**<br>{klijent_prikaz}", unsafe_allow_html=True)
             cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
             cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
-            cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole}", unsafe_allow_html=True)
+            cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole_pun}", unsafe_allow_html=True)
             cols[6].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
 
             if is_admin:
@@ -280,10 +291,6 @@ else:
                         st.rerun()
 
             detalji = [f"👤 Inspektor: {inspektor}"]
-            if mesto != "-":
-                detalji.append(f"📍 Mesto: {mesto}")
-            if klijent_2_pun:
-                detalji.append(f"🏢 Klijent 2: {klijent_2_pun}")
             if izvoz:
                 detalji.append(f"🚢 Izvoz: {izvoz}")
             if napomena:
@@ -307,3 +314,6 @@ else:
                 st.rerun()
             else:
                 st.error("Greška pri promeni statusa u bazi.")
+
+                               
+                              
