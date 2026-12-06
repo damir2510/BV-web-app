@@ -59,7 +59,7 @@ moduli = []
 
 if nivo >= NIVO_SARADNIK:
     moduli.append(("⚙️\n\n**OPREMA**\n\nEvidencija, kartoni i mapa", "pages/oprema.py", None))
-    moduli.append(("🔢\n\n**BROJEVI POSLA**\n\nPregled i evidencija poslova", None, "Stranica 'Brojevi posla' je u pripremi."))
+    moduli.append(("🔢\n\n**BROJEVI POSLA**\n\nPregled i evidencija poslova", "pages/brojevi_posla.py", None))
     moduli.append(("📜\n\n**STANDARDI**\n\nVažeći standardi i norme", "pages/standardi.py", None))
     moduli.append(("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", None, "Stranica 'Procedure' je u pripremi."))
     moduli.append(("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", "pages/uputstva.py", None))
