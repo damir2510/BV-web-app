@@ -67,7 +67,7 @@ if is_admin:
             f_dat = r1_2.date_input("Datum:", value=stari_dat.date() if pd.notnull(stari_dat) else datetime.now().date())
             f_insp = r1_3.text_input("Inspektor:", value=val_str(stari, "Inspektor", "") if stari is not None else "")
 
-            statusi_opcije = ["Otvoren", "Zatvoren", "Otkazan"]
+            statusi_opcije = ["Otvoren", "Zatvoren", "Storniran"]
             tren_st = val_str(stari, "Status_naloga", "Otvoren") if stari is not None else "Otvoren"
             if tren_st and tren_st not in statusi_opcije:
                 statusi_opcije.insert(0, tren_st)
@@ -171,7 +171,7 @@ mask_otvoreni = df_svi["Status_naloga"].fillna("").astype(str).str.strip().str.l
 df_radni = df_svi[mask_otvoreni].copy()
 
 if is_admin:
-    if st.checkbox("👁️ Prikaži i zatvorene / ostale naloge (Admin)", value=False):
+    if st.checkbox("👁️ Prikaži i zatvorene / stornirane naloge (Admin)", value=False):
         df_radni = df_svi.copy()
 
 pretraga = st.text_input(
@@ -193,11 +193,36 @@ if not df_radni.empty and pretraga:
         df_radni = df_radni[norm_serija.apply(lambda txt: all(d in txt for d in delovi))]
 
 st.markdown("---")
-st.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
+
+if is_admin and not df_radni.empty:
+    c_naslov, c_stat_izbor, c_stat_btn = st.columns([2.6, 1.3, 1.3])
+    c_naslov.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
+    novi_grupni_status = c_stat_izbor.selectbox(
+        "Novi status:",
+        ["Zatvoren", "Storniran"],
+        key="grupni_status_izbor",
+        label_visibility="collapsed"
+    )
+    klik_izmeni_status = c_stat_btn.button(
+        "🔄 Izmeni status",
+        type="primary",
+        use_container_width=True
+    )
+    st.markdown(
+        "<div style='text-align: right; font-size: 13px; color: gray; margin-bottom: 4px;'>"
+        "☑️ <b>Selektuj</b> &nbsp;&nbsp;&nbsp; ✏️ <b>Izmeni</b></div>",
+        unsafe_allow_html=True
+    )
+else:
+    st.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
+    novi_grupni_status = None
+    klik_izmeni_status = False
 
 if df_radni.empty:
     st.warning("Nema otvorenih naloga koji odgovaraju zadatoj pretrazi.")
 else:
+    selektovani_ids = []
+
     for _, red in df_radni.iterrows():
         bp_id = int(red["id"])
         br_posla = val_str(red, "Br_posla")
@@ -227,11 +252,13 @@ else:
             status_prikaz = f"🟢 {status_naloga}"
         elif st_low.startswith("zatvoren"):
             status_prikaz = f"🔴 {status_naloga}"
+        elif st_low.startswith("storniran"):
+            status_prikaz = f"⚫ {status_naloga}"
         else:
             status_prikaz = status_naloga
 
         with st.container(border=True):
-            cols = st.columns([1.2, 1.0, 2.2, 1.6, 1.6, 1.4, 1.0, 0.5] if is_admin else [1.2, 1.0, 2.4, 1.7, 1.7, 1.5, 1.1])
+            cols = st.columns([1.2, 1.0, 2.1, 1.5, 1.5, 1.4, 1.0, 0.35, 0.45] if is_admin else [1.2, 1.0, 2.4, 1.7, 1.7, 1.5, 1.1])
             cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
             cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
             cols[2].markdown(f"**Klijent:**<br>**{klijent_pun}**", unsafe_allow_html=True)
@@ -242,6 +269,11 @@ else:
 
             if is_admin:
                 with cols[7]:
+                    st.markdown("<div style='margin-top: 8px;'></div>", unsafe_allow_html=True)
+                    if st.checkbox("Selektuj", key=f"sel_bp_{bp_id}", label_visibility="collapsed"):
+                        selektovani_ids.append(bp_id)
+
+                with cols[8]:
                     if st.button("✏️", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
                         st.session_state["edit_bp_id"] = bp_id
                         st.session_state["prikazi_formu_bp"] = True
@@ -258,3 +290,20 @@ else:
                 detalji.append(f"📝 Napomena: {napomena}")
 
             st.caption("  |  ".join(detalji))
+
+    if is_admin and klik_izmeni_status:
+        if not selektovani_ids:
+            st.warning("⚠️ Prvo štikliraj bar jedan nalog za promenu statusa!")
+        else:
+            izmena_zapis = f"{novi_grupni_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
+            placeholders = ", ".join(["%s"] * len(selektovani_ids))
+            sql = f"UPDATE Brojevi_posla SET Status_naloga = %s, Izmena_statusa = %s WHERE id IN ({placeholders})"
+            ok = execute_db(sql, [novi_grupni_status, izmena_zapis] + selektovani_ids)
+            if ok:
+                for sid in selektovani_ids:
+                    if f"sel_bp_{sid}" in st.session_state:
+                        del st.session_state[f"sel_bp_{sid}"]
+                st.success(f"✅ Status za {len(selektovani_ids)} nalog(a) je promenjen u '{novi_grupni_status}'!")
+                st.rerun()
+            else:
+                st.error("Greška pri promeni statusa u bazi.")
