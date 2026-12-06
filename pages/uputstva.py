@@ -9,9 +9,6 @@ from googleapiclient.http import MediaIoBaseUpload
 from db_utils import run_query, execute_db
 from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMIN_NAJVISI
 
-
-is_admin = int(st.session_state.get('is_premium', 0)) == 1
-
 st.set_page_config(page_title="Tehnička Uputstva - BV Sistem", layout="wide")
 
 st.markdown("""
