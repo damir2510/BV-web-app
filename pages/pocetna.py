@@ -40,6 +40,8 @@ if st.sidebar.button("🚪 Odjavi se", use_container_width=True):
     if "sesija" in st.query_params:
         del st.query_params["sesija"]
     st.rerun()
+if st.sidebar.button("👤 Moj profil", use_container_width=True):
+    st.switch_page("pages/profil.py")
 
 st.markdown("<h1 style='text-align: center; margin-bottom: 5px;'>🏢 Poslovni Portal</h1>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center; color: gray; margin-bottom: 30px;'>Izaberite oblast za rad</p>", unsafe_allow_html=True)
