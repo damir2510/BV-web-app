@@ -298,11 +298,10 @@ if is_admin:
             if not match.empty:
                 postojeci_red = match.iloc[0]
                 postojece_kulture_dok = dok_kulture_mapa.get(int(edit_id), [])
+            postojece_obim_lista = postojece_kategorije_lista
+            postojece_primena_lista = sorted([str(x).strip() for x in df_dok["Primena"].dropna().unique() if str(x).strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
 
-        postojece_obim_lista = postojece_kategorije_lista
-        postojece_primena_lista = sorted([str(x).strip() for x in df_dok["Primena"].dropna().unique() if str(x).strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
-
-        with st.form("forma_standard_sve_tabele"):
+            with st.form("forma_standard_sve_tabele"):
             st.markdown(f"#### {'✏️ Izmena dokumenta' if postojeci_red is not None else '📥 Unos novog dokumenta'}")
 
             r1_c1, r1_c2, r1_c3 = st.columns([1.5, 1.5, 2.5])
