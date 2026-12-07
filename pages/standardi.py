@@ -333,7 +333,7 @@ if is_admin:
             trenutni_obim = str(postojeci_red["Obim"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Obim"]) else ""
             opcije_obim_form = ["-- Izaberi postojeći obim --"] + postojece_kategorije_lista
             if trenutni_obim and trenutni_obim not in opcije_obim_form:
-            opcije_obim_form.append(trenutni_obim)
+                opcije_obim_form.append(trenutni_obim)
             idx_obim = opcije_obim_form.index(trenutni_obim) if trenutni_obim in opcije_obim_form else 0
             obim_sel = r2_c3.selectbox("Obim (iz postojećih):", opcije_obim_form, index=idx_obim)
             obim_novi = r2_c3.text_input("Ili upiši novi obim:", value="" if idx_obim > 0 else trenutni_obim)
@@ -382,11 +382,11 @@ if is_admin:
                 st.rerun()
 
             if sacuvaj_std:
-            konacni_obim = obim_novi.strip() if obim_novi.strip() else (obim_sel if obim_sel != "-- Izaberi postojeći obim --" else "")
-            konacna_primena = primena_nova.strip() if primena_nova.strip() else (primena_sel if primena_sel != "-- Izaberi postojeću primenu --" else "")
-            konacna_kat_kul = (
+                konacni_obim = obim_novi.strip() if obim_novi.strip() else (obim_sel if obim_sel != "-- Izaberi postojeći obim --" else "")
+                konacna_primena = primena_nova.strip() if primena_nova.strip() else (primena_sel if primena_sel != "-- Izaberi postojeću primenu --" else "")
+                konacna_kat_kul = (
                 nova_kultura_kat_txt.strip()
-                if nova_kultura_kat_txt.strip()
+            if nova_kultura_kat_txt.strip()
                 else (nova_kultura_kat_sel if nova_kultura_kat_sel != "-- Izaberi kategoriju --" else "Ostalo")
             )
 
