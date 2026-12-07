@@ -113,7 +113,7 @@ def izvuci_file_id(link):
 def napravi_download_link(link):
     file_id = izvuci_file_id(link)
     if file_id:
-        return f"https://google.com{file_id}"
+        return f"https://drive.google.com/uc?export=download&id={file_id}"
     return str(link) if link else ""
 
 def normalizuj_tekst(tekst):
@@ -206,6 +206,8 @@ def poklapa_se_sa_upitom(norm_tekst_reda, sirov_upit):
         return False
 
     return all(proveri_jedan_pojam(deo) for deo in delovi)
+
+
 st.title("📜 Važeći standardi i norme")
 
 df_dok = run_query("SELECT * FROM Dokumenti ORDER BY id DESC")
@@ -297,9 +299,14 @@ if is_admin:
             match = df_dok[df_dok["id"] == edit_id]
             if not match.empty:
                 postojeci_red = match.iloc[0]
-            postojece_kulture_dok = dok_kulture_mapa.get(int(edit_id), [])
-            postojece_obim_lista = postojece_kategorije_lista
-            postojece_primena_lista = sorted([str(x).strip() for x in df_dok["Primena"].dropna().unique() if str(x).strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
+                postojece_kulture_dok = dok_kulture_mapa.get(int(edit_id), [])
+
+        postojece_obim_lista = postojece_kategorije_lista
+        postojece_primena_lista = (
+            sorted([str(x).strip() for x in df_dok["Primena"].dropna().unique() if str(x).strip()])
+            if not df_dok.empty and "Primena" in df_dok.columns
+            else []
+        )
 
         with st.form("forma_standard_sve_tabele"):
             st.markdown(f"#### {'✏️ Izmena dokumenta' if postojeci_red is not None else '📥 Unos novog dokumenta'}")
@@ -311,7 +318,11 @@ if is_admin:
                     if str(v).strip() and str(v).strip() not in vrste_predlozi:
                         vrste_predlozi.append(str(v).strip())
 
-            trenutna_vrsta = str(postojeci_red["Vrsta_dokumenta"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Vrsta_dokumenta"]) else "Standard"
+            trenutna_vrsta = (
+                str(postojeci_red["Vrsta_dokumenta"]).strip()
+                if postojeci_red is not None and pd.notna(postojeci_red["Vrsta_dokumenta"])
+                else "Standard"
+            )
             if trenutna_vrsta and trenutna_vrsta not in vrste_predlozi:
                 vrste_predlozi.append(trenutna_vrsta)
 
@@ -320,45 +331,95 @@ if is_admin:
                 vrste_predlozi,
                 index=vrste_predlozi.index(trenutna_vrsta) if trenutna_vrsta in vrste_predlozi else 0
             )
-            broj_val = r1_c2.text_input("Broj / Oznaka * (Broj_Ime):", value=str(postojeci_red["Broj_Ime"]) if postojeci_red is not None and pd.notna(postojeci_red["Broj_Ime"]) else "")
-            naziv_val = r1_c3.text_input("Naziv dokumenta *:", value=str(postojeci_red["Naziv"]) if postojeci_red is not None and pd.notna(postojeci_red["Naziv"]) else "")
+            broj_val = r1_c2.text_input(
+                "Broj / Oznaka * (Broj_Ime):",
+                value=str(postojeci_red["Broj_Ime"]) if postojeci_red is not None and pd.notna(postojeci_red["Broj_Ime"]) else ""
+            )
+            naziv_val = r1_c3.text_input(
+                "Naziv dokumenta *:",
+                value=str(postojeci_red["Naziv"]) if postojeci_red is not None and pd.notna(postojeci_red["Naziv"]) else ""
+            )
+
             r2_c1, r2_c2, r2_c3, r2_c4 = st.columns([1, 1.2, 1.8, 1.8])
-            verzija_val = r2_c1.text_input("Verzija:", value=str(postojeci_red["Verzija"]) if postojeci_red is not None and pd.notna(postojeci_red["Verzija"]) else "")
+            verzija_val = r2_c1.text_input(
+                "Verzija:",
+                value=str(postojeci_red["Verzija"]) if postojeci_red is not None and pd.notna(postojeci_red["Verzija"]) else ""
+            )
             status_opcije = ["Važeći", "Nevažeći"]
-            trenutni_status = str(postojeci_red["Vazeci_Nevazeci"]) if postojeci_red is not None and pd.notna(postojeci_red["Vazeci_Nevazeci"]) else "Važeći"
+            trenutni_status = (
+                str(postojeci_red["Vazeci_Nevazeci"])
+                if postojeci_red is not None and pd.notna(postojeci_red["Vazeci_Nevazeci"])
+                else "Važeći"
+            )
             if trenutni_status not in status_opcije and trenutni_status.strip():
                 status_opcije.append(trenutni_status)
-            status_val = r2_c2.selectbox("Status:", status_opcije, index=status_opcije.index(trenutni_status) if trenutni_status in status_opcije else 0)
+            status_val = r2_c2.selectbox(
+                "Status:",
+                status_opcije,
+                index=status_opcije.index(trenutni_status) if trenutni_status in status_opcije else 0
+            )
 
-            trenutni_obim = str(postojeci_red["Obim"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Obim"]) else ""
-            opcije_obim_form = ["-- Izaberi postojeći obim --"] + postojece_kategorije_lista
+            trenutni_obim = (
+                str(postojeci_red["Obim"]).strip()
+                if postojeci_red is not None and pd.notna(postojeci_red["Obim"])
+                else ""
+            )
+            opcije_obim_form = ["-- Izaberi postojeći obim --"] + postojece_obim_lista
             if trenutni_obim and trenutni_obim not in opcije_obim_form:
                 opcije_obim_form.append(trenutni_obim)
             idx_obim = opcije_obim_form.index(trenutni_obim) if trenutni_obim in opcije_obim_form else 0
             obim_sel = r2_c3.selectbox("Obim (iz postojećih):", opcije_obim_form, index=idx_obim)
             obim_novi = r2_c3.text_input("Ili upiši novi obim:", value="" if idx_obim > 0 else trenutni_obim)
 
-            trenutna_primena = str(postojeci_red["Primena"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Primena"]) else ""
+            trenutna_primena = (
+                str(postojeci_red["Primena"]).strip()
+                if postojeci_red is not None and pd.notna(postojeci_red["Primena"])
+                else ""
+            )
             opcije_primena_form = ["-- Izaberi postojeću primenu --"] + postojece_primena_lista
+            if trenutna_primena and trenutna_primena not in opcije_primena_form:
+                opcije_primena_form.append(trenutna_primena)
             idx_primena = opcije_primena_form.index(trenutna_primena) if trenutna_primena in opcije_primena_form else 0
             primena_sel = r2_c4.selectbox("Primena (iz postojećih):", opcije_primena_form, index=idx_primena)
             primena_nova = r2_c4.text_input("Ili upiši novu primenu:", value="" if idx_primena > 0 else trenutna_primena)
 
             r3_c1, r3_c2 = st.columns([1.5, 3.5])
             akr_opcije = ["Akreditovano", "Nisu akreditovani"]
-            trenutni_akr = str(postojeci_red["Akreditovan"]).strip() if postojeci_red is not None and pd.notna(postojeci_red["Akreditovan"]) else "Akreditovano"
+            trenutni_akr = (
+                str(postojeci_red["Akreditovan"]).strip()
+                if postojeci_red is not None and pd.notna(postojeci_red["Akreditovan"])
+                else "Akreditovano"
+            )
             if trenutni_akr.lower() in ("neakreditovano", "nije akreditovano"):
                 trenutni_akr = "Nisu akreditovani"
             if trenutni_akr not in akr_opcije and trenutni_akr:
                 akr_opcije.append(trenutni_akr)
-            akr_val = r3_c1.selectbox("Akreditacija:", akr_opcije, index=akr_opcije.index(trenutni_akr) if trenutni_akr in akr_opcije else 0)
-            napomena_val = r3_c2.text_input("Napomena (opciono):", value=str(postojeci_red["Napomena"]) if postojeci_red is not None and pd.notna(postojeci_red["Napomena"]) else "")
+            akr_val = r3_c1.selectbox(
+                "Akreditacija:",
+                akr_opcije,
+                index=akr_opcije.index(trenutni_akr) if trenutni_akr in akr_opcije else 0
+            )
+            napomena_val = r3_c2.text_input(
+                "Napomena (opciono):",
+                value=str(postojeci_red["Napomena"]) if postojeci_red is not None and pd.notna(postojeci_red["Napomena"]) else ""
+            )
 
-            opis_val = st.text_area("Opis i svrha dokumenta (Opis_svrha):", value=str(postojeci_red["Opis_svrha"]) if postojeci_red is not None and pd.notna(postojeci_red["Opis_svrha"]) else "", height=80)
+            opis_val = st.text_area(
+                "Opis i svrha dokumenta (Opis_svrha):",
+                value=str(postojeci_red["Opis_svrha"]) if postojeci_red is not None and pd.notna(postojeci_red["Opis_svrha"]) else "",
+                height=80
+            )
 
-            trenutni_link = str(postojeci_red["Link_dokumenta"]).strip() if postojeci_red is not None and "Link_dokumenta" in postojeci_red and pd.notna(postojeci_red["Link_dokumenta"]) else ""
+            trenutni_link = (
+                str(postojeci_red["Link_dokumenta"]).strip()
+                if postojeci_red is not None and "Link_dokumenta" in postojeci_red and pd.notna(postojeci_red["Link_dokumenta"])
+                else ""
+            )
             f_c1, f_c2 = st.columns([2.5, 2.5])
-            novi_fajl = f_c1.file_uploader("Prevuci ili izaberi fajl (ima prednost nad linkom):", type=["pdf", "doc", "docx", "xls", "xlsx"])
+            novi_fajl = f_c1.file_uploader(
+                "Prevuci ili izaberi fajl (ima prednost nad linkom):",
+                type=["pdf", "doc", "docx", "xls", "xlsx"]
+            )
             rucni_link = f_c2.text_input("Postojeći / ručni link (veb adresa):", value=trenutni_link)
 
             st.markdown("**🌾 Povezivanje sa kulturama (tabela `Kulture` i `Dokumenti_Kulture`)**")
@@ -382,41 +443,49 @@ if is_admin:
                 st.rerun()
 
             if sacuvaj_std:
-                konacni_obim = obim_novi.strip() if obim_novi.strip() else (obim_sel if obim_sel != "-- Izaberi postojeći obim --" else "")
-                konacna_primena = primena_nova.strip() if primena_nova.strip() else (primena_sel if primena_sel != "-- Izaberi postojeću primenu --" else "")
+                konacni_obim = (
+                    obim_novi.strip()
+                    if obim_novi.strip()
+                    else (obim_sel if obim_sel != "-- Izaberi postojeći obim --" else "")
+                )
+                konacna_primena = (
+                    primena_nova.strip()
+                    if primena_nova.strip()
+                    else (primena_sel if primena_sel != "-- Izaberi postojeću primenu --" else "")
+                )
                 konacna_kat_kul = (
-                nova_kultura_kat_txt.strip()
-            if nova_kultura_kat_txt.strip()
-                else (nova_kultura_kat_sel if nova_kultura_kat_sel != "-- Izaberi kategoriju --" else "Ostalo")
-            )
+                    nova_kultura_kat_txt.strip()
+                    if nova_kultura_kat_txt.strip()
+                    else (nova_kultura_kat_sel if nova_kultura_kat_sel != "-- Izaberi kategoriju --" else "Ostalo")
+                )
 
-            if not vrsta_val.strip() or not broj_val.strip() or not naziv_val.strip():
-                st.error("Polja Vrsta dokumenta, Broj/Oznaka i Naziv su obavezna!")
-            else:
-                konacni_link = rucni_link.strip()
-                if novi_fajl is not None:
-                    with st.spinner("Otpremanje dokumenta na Google Drive..."):
-                        try:
-                            konacni_link = upload_dokument_na_drive(novi_fajl, vrsta_val, broj_val, naziv_val)
-                        except Exception as e:
-                            st.error(f"Greška pri otpremanju na Google Drive: {e}")
-                            st.stop()
+                if not vrsta_val.strip() or not broj_val.strip() or not naziv_val.strip():
+                    st.error("Polja Vrsta dokumenta, Broj/Oznaka i Naziv su obavezna!")
+                else:
+                    konacni_link = rucni_link.strip()
+                    if novi_fajl is not None:
+                        with st.spinner("Otpremanje dokumenta na Google Drive..."):
+                            try:
+                                konacni_link = upload_dokument_na_drive(novi_fajl, vrsta_val, broj_val, naziv_val)
+                            except Exception as e:
+                                st.error(f"Greška pri otpremanju na Google Drive: {e}")
+                                st.stop()
 
-                if konacni_obim:
-                    execute_db("INSERT IGNORE INTO Kategorija (naziv) VALUES (%s)", (konacni_obim,))
+                    if konacni_obim:
+                        execute_db("INSERT IGNORE INTO Kategorija (naziv) VALUES (%s)", (konacni_obim,))
 
-                sve_odabrane_kulture = list(izabrane_kulture)
-                if nova_kultura_naziv.strip():
-                    nk = nova_kultura_naziv.strip()
-                    execute_db("INSERT IGNORE INTO Kategorija (naziv) VALUES (%s)", (konacna_kat_kul,))
-                    postoji_k = run_query("SELECT id FROM Kulture WHERE LOWER(TRIM(Naziv_kulture)) = LOWER(%s)", (nk,))
-                    if postoji_k.empty:
-                        execute_db(
-                            "INSERT INTO Kulture (Naziv_kulture, Kategorija_obim) VALUES (%s, %s)",
-                            (nk, konacna_kat_kul)
-                        )
-                    if nk not in sve_odabrane_kulture:
-                        sve_odabrane_kulture.append(nk)
+                    sve_odabrane_kulture = list(izabrane_kulture)
+                    if nova_kultura_naziv.strip():
+                        nk = nova_kultura_naziv.strip()
+                        execute_db("INSERT IGNORE INTO Kategorija (naziv) VALUES (%s)", (konacna_kat_kul,))
+                        postoji_k = run_query("SELECT id FROM Kulture WHERE LOWER(TRIM(Naziv_kulture)) = LOWER(%s)", (nk,))
+                        if postoji_k.empty:
+                            execute_db(
+                                "INSERT INTO Kulture (Naziv_kulture, Kategorija_obim) VALUES (%s, %s)",
+                                (nk, konacna_kat_kul)
+                            )
+                        if nk not in sve_odabrane_kulture:
+                            sve_odabrane_kulture.append(nk)
 
                     if edit_id is None:
                         ok_dok = execute_db(
@@ -430,7 +499,11 @@ if is_admin:
                             )
                         )
                         novi_id_df = run_query("SELECT MAX(id) AS max_id FROM Dokumenti")
-                        ciljni_dok_id = int(novi_id_df.iloc[0]["max_id"]) if not novi_id_df.empty and pd.notna(novi_id_df.iloc[0]["max_id"]) else None
+                        ciljni_dok_id = (
+                            int(novi_id_df.iloc[0]["max_id"])
+                            if not novi_id_df.empty and pd.notna(novi_id_df.iloc[0]["max_id"])
+                            else None
+                        )
                     else:
                         ok_dok = execute_db(
                             """UPDATE Dokumenti SET
@@ -548,7 +621,7 @@ else:
 
             with cols[7]:
                 if link_dok.startswith("http"):
-                    je_drive = "https://google.com" in link_dok or "https://google.com" in link_dok
+                    je_drive = "drive.google.com" in link_dok or "docs.google.com" in link_dok
                     if dozvoljen_download and je_drive:
                         b_v, b_d = st.columns(2)
                         b_v.link_button("👁️", link_dok, help="Pregled dokumenta", use_container_width=True)
