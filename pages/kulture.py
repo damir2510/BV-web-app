@@ -98,7 +98,11 @@ else:
     for _, red in df_prikaz.iterrows():
         kid = int(red["id"])
         knaziv = str(red["Naziv_kulture"]).strip()
-        tkat = str(red["Kategorija_obim"]).strip() if pd.notna(red.get("Kategorija_obim")) and str(red.get("Kategorija_obim")).strip() else ""
+        tkat = (
+            str(red["Kategorija_obim"]).strip()
+            if "Kategorija_obim" in red and pd.notna(red["Kategorija_obim"]) and str(red["Kategorija_obim"]).strip()
+            else ""
+        )
         tvid = int(red["Vidljiva"]) if "Vidljiva" in red and pd.notna(red["Vidljiva"]) else 1
 
         opcije_k = ["-- Izaberi kategoriju --"] + lista_kategorija
