@@ -61,6 +61,6 @@ if not st.session_state['ulogovan']:
         if st.button("🚀 PRIJAVI SE", use_container_width=True, type="primary"):
             izvrsi_prijava()
 else:
-    pg = st.navigation([p_pocetna, p_oprema, p_mapa, p_brojevi, p_standardi, p_uputstva, p_profil])
+    pg = st.navigation([p_pocetna, p_oprema, p_mapa, p_brojevi, p_standardi, p_uputstva, p_kulture]))
 
     pg.run()
