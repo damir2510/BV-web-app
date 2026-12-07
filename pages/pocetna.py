@@ -90,3 +90,6 @@ if is_admin:
     with ca2:
         if st.button("🆕\n\n**NOVI NALOG**\n\nKreiranje novog naloga / klijenta", use_container_width=True):
             st.info("Stranica 'Novi nalog' je u pripremi.")
+    st.markdown("<div style='margin-top: 10px;'></div>", unsafe_allow_html=True)
+    if st.button("🌾\n\n **Dodaj izmeni kulture** \n\nKulture, kategorije i vidljivost u nalozima", use_container_width=True):
+        st.switch_page("pages/kulture.py")
