@@ -295,9 +295,9 @@ if is_admin:
 
         if edit_id is not None and not df_dok.empty:
             match = df_dok[df_dok["id"] == edit_id]
-            if not match.empty:
-                postojeci_red = match.iloc[0]
-                postojece_kulture_dok = dok_kulture_mapa.get(int(edit_id), [])
+        if not match.empty:
+            postojeci_red = match.iloc[0]
+            postojece_kulture_dok = dok_kulture_mapa.get(int(edit_id), [])
             postojece_obim_lista = postojece_kategorije_lista
             postojece_primena_lista = sorted([str(x).strip() for x in df_dok["Primena"].dropna().unique() if str(x).strip()]) if not df_dok.empty and "Primena" in df_dok.columns else []
 
