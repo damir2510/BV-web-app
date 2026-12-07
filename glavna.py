@@ -30,7 +30,7 @@ p_brojevi = st.Page("pages/brojevi_posla.py", title="Brojevi posla", icon="🔢"
 p_standardi = st.Page("pages/standardi.py", title="Standardi", icon="📜")
 p_uputstva = st.Page("pages/uputstva.py", title="Uputstva", icon="📖")
 p_profil = st.Page("pages/profil.py", title="Moj profil", icon="👤")
-
+p_kulture = st.Page("pages/kulture.py", title="Dodaj izmeni kulture", icon="🌾")
 def izvrsi_prijava():
     u = st.session_state.korisnik_input
     p = st.session_state.lozinka_input
