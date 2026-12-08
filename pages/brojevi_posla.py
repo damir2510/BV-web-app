@@ -57,7 +57,7 @@ def val_str(red, kolona, prazno="-"):
 
 
 def generisi_sledeci_broj_posla(df_brojevi, datum_naloga):
-    """Pregleda postojeće brojeve u bazi za zadnju dve cifre godine (xx/GG) i vraća max + 1."""
+    """Pregleda postojeće brojeve u bazi za zadnje dve cifre godine (xx/GG) i vraća max + 1."""
     godina_2 = datum_naloga.strftime("%y")
     sufiks = f"/{godina_2}"
     max_br = 0
@@ -74,6 +74,27 @@ def generisi_sledeci_broj_posla(df_brojevi, datum_naloga):
                         max_br = br
 
     return f"{max_br + 1:02d}{sufiks}"
+
+
+def lista_iz_kolone(df, kolona):
+    if df is None or df.empty or kolona not in df.columns:
+        return []
+    stavke = []
+    for x in df[kolona].dropna():
+        s = str(x).strip()
+        if s and s not in stavke:
+            stavke.append(s)
+    stavke.sort()
+    return stavke
+
+
+def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_label, key):
+    lista = [prazno_label] + opcije
+    if trenutna_vrednost and trenutna_vrednost not in lista:
+        lista.append(trenutna_vrednost)
+    idx = lista.index(trenutna_vrednost) if trenutna_vrednost in lista else 0
+    izabrano = container.selectbox(label, lista, index=idx, key=key)
+    return "" if izabrano == prazno_label else izabrano
 
 
 st.title("🔢 Brojevi posla")
@@ -97,7 +118,6 @@ if is_admin:
 
     je_novi_unos = st.session_state["prikazi_formu_bp"] and stari is None
 
-    # Dugme se sakriva čim se otvori forma za novi posao, a vraća po čuvanju ili otkazivanju
     if not je_novi_unos:
         c_adm1, c_adm2 = st.columns([1.5, 4.5])
         if c_adm1.button("➕ Dodaj novi broj posla", type="primary", use_container_width=True):
@@ -106,23 +126,15 @@ if is_admin:
             st.rerun()
 
     if st.session_state["prikazi_formu_bp"]:
-        df_zap = run_query("SELECT * FROM zaposleni")
-        inspektori_lista = []
-        if df_zap is not None and not df_zap.empty:
-            for _, r in df_zap.iterrows():
-                ime = str(r.get("Ime", "")).strip() if pd.notna(r.get("Ime")) else ""
-                prezime = str(r.get("Prezime", "")).strip() if pd.notna(r.get("Prezime")) else ""
-                puno = f"{ime} {prezime}".strip()
-                if puno and puno not in inspektori_lista:
-                    inspektori_lista.append(puno)
-            inspektori_lista.sort()
+        df_zap = run_query("SELECT ime_prezime FROM zaposleni ORDER BY ime_prezime ASC")
+        inspektori_lista = lista_iz_kolone(df_zap, "ime_prezime")
+
+        df_klijenti = run_query("SELECT klijent, mesto FROM klijenti")
+        klijenti_lista = lista_iz_kolone(df_klijenti, "klijent")
+        mesta_lista = lista_iz_kolone(df_klijenti, "mesto")
 
         df_kat = run_query("SELECT naziv FROM Kategorija ORDER BY naziv ASC")
-        vrste_robe_lista = (
-            [str(x).strip() for x in df_kat["naziv"].dropna().unique() if str(x).strip()]
-            if df_kat is not None and not df_kat.empty and "naziv" in df_kat.columns
-            else []
-        )
+        vrste_robe_lista = lista_iz_kolone(df_kat, "naziv")
 
         df_kul = run_query("SELECT Naziv_kulture, Kategorija_obim, Vidljiva FROM Kulture ORDER BY Naziv_kulture ASC")
 
@@ -145,11 +157,9 @@ if is_admin:
                 f_br = r1_2.text_input("Broj posla *:", value=val_str(stari, "Br_posla", ""))
 
             tren_insp = val_str(stari, "Inspektor", "") if stari is not None else ""
-            opcije_insp = ["-- Izaberi inspektora --"] + inspektori_lista
-            if tren_insp and tren_insp not in opcije_insp:
-                opcije_insp.append(tren_insp)
-            idx_insp = opcije_insp.index(tren_insp) if tren_insp in opcije_insp else 0
-            f_insp = r1_3.selectbox("Inspektor:", opcije_insp, index=idx_insp, key="bp_inspektor")
+            f_insp = selectbox_sa_opcijom(
+                r1_3, "Inspektor:", inspektori_lista, tren_insp, "-- Izaberi inspektora --", "bp_inspektor"
+            )
 
             if stari is not None:
                 r1_4 = st.columns(1)[0]
@@ -166,15 +176,12 @@ if is_admin:
             f_vrsta_p = r2_1.text_input("Vrsta posla:", value=val_str(stari, "Vrsta_posla", "") if stari is not None else "")
 
             tren_vrsta_r = val_str(stari, "Vrsta_robe", "") if stari is not None else ""
-            opcije_vrsta_r = ["-- Izaberi vrstu robe --"] + vrste_robe_lista
-            if tren_vrsta_r and tren_vrsta_r not in opcije_vrsta_r:
-                opcije_vrsta_r.append(tren_vrsta_r)
-            idx_vrsta_r = opcije_vrsta_r.index(tren_vrsta_r) if tren_vrsta_r in opcije_vrsta_r else 0
-            f_vrsta_r = r2_2.selectbox("Vrsta robe:", opcije_vrsta_r, index=idx_vrsta_r, key="bp_vrsta_robe")
+            f_vrsta_r = selectbox_sa_opcijom(
+                r2_2, "Vrsta robe:", vrste_robe_lista, tren_vrsta_r, "-- Izaberi vrstu robe --", "bp_vrsta_robe"
+            )
 
-            # Roba iz tabele Kulture (Naziv_kulture) gde Kategorija_obim == Vrsta robe i Vidljiva == 1
             dostupne_robe = []
-            if f_vrsta_r != "-- Izaberi vrstu robe --" and df_kul is not None and not df_kul.empty:
+            if f_vrsta_r and df_kul is not None and not df_kul.empty:
                 vrsta_norm = f_vrsta_r.strip().lower()
                 for _, rk in df_kul.iterrows():
                     kat_k = str(rk["Kategorija_obim"]).strip().lower() if "Kategorija_obim" in rk and pd.notna(rk["Kategorija_obim"]) else ""
@@ -185,17 +192,14 @@ if is_admin:
 
             tren_roba = val_str(stari, "Roba", "") if stari is not None else ""
             if dostupne_robe:
-                opcije_roba = ["-- Izaberi robu --"] + dostupne_robe
-                if tren_roba and tren_roba not in opcije_roba:
-                    opcije_roba.append(tren_roba)
-                idx_roba = opcije_roba.index(tren_roba) if tren_roba in opcije_roba else 0
-                izabrana_roba = r2_3.selectbox("Roba:", opcije_roba, index=idx_roba, key="bp_roba")
-                f_roba = "" if izabrana_roba == "-- Izaberi robu --" else izabrana_roba
+                f_roba = selectbox_sa_opcijom(
+                    r2_3, "Roba:", dostupne_robe, tren_roba, "-- Izaberi robu --", "bp_roba"
+                )
             else:
                 if tren_roba:
-                    opcije_roba = [tren_roba, "-- Nema vidljivih kultura za ovu vrstu --"]
-                    izabrana_roba = r2_3.selectbox("Roba:", opcije_roba, index=0, key="bp_roba_fallback")
-                    f_roba = "" if izabrana_roba.startswith("--") else izabrana_roba
+                    f_roba = selectbox_sa_opcijom(
+                        r2_3, "Roba:", [tren_roba], tren_roba, "-- Nema vidljivih kultura za ovu vrstu --", "bp_roba_fallback"
+                    )
                 else:
                     r2_3.selectbox("Roba:", ["-- Nema vidljivih kultura za ovu vrstu --"], index=0, disabled=True, key="bp_roba_empty")
                     f_roba = ""
@@ -203,14 +207,38 @@ if is_admin:
             f_izvoz = r2_4.text_input("Izvoz:", value=val_str(stari, "Izvoz", "") if stari is not None else "")
 
             r3_1, r3_2, r3_3, r3_4 = st.columns(4)
-            f_klijent = r3_1.text_input("Klijent:", value=val_str(stari, "Klijent", "") if stari is not None else "")
-            f_mesto_kl = r3_2.text_input("Mesto klijenta:", value=val_str(stari, "Mesto_klijenta", "") if stari is not None else "")
-            f_klijent_2 = r3_3.text_input("Klijent 2:", value=val_str(stari, "Klijent_2", "") if stari is not None else "")
-            f_mesto_kl_2 = r3_4.text_input("Mesto klijenta 2:", value=val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "")
+            f_klijent = selectbox_sa_opcijom(
+                r3_1, "Klijent:", klijenti_lista,
+                val_str(stari, "Klijent", "") if stari is not None else "",
+                "-- Izaberi klijenta --", "bp_klijent"
+            )
+            f_mesto_kl = selectbox_sa_opcijom(
+                r3_2, "Mesto klijenta:", mesta_lista,
+                val_str(stari, "Mesto_klijenta", "") if stari is not None else "",
+                "-- Izaberi mesto --", "bp_mesto_kl"
+            )
+            f_klijent_2 = selectbox_sa_opcijom(
+                r3_3, "Klijent 2:", klijenti_lista,
+                val_str(stari, "Klijent_2", "") if stari is not None else "",
+                "-- Izaberi klijenta 2 --", "bp_klijent_2"
+            )
+            f_mesto_kl_2 = selectbox_sa_opcijom(
+                r3_4, "Mesto klijenta 2:", mesta_lista,
+                val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "",
+                "-- Izaberi mesto 2 --", "bp_mesto_kl_2"
+            )
 
             r4_1, r4_2, r4_3 = st.columns([1.2, 1.2, 2.6])
-            f_mesto_kont = r4_1.text_input("Mesto kontrole:", value=val_str(stari, "Mesto_kontrole", "") if stari is not None else "")
-            f_mesto = r4_2.text_input("Mesto:", value=val_str(stari, "Mesto", "") if stari is not None else "")
+            f_mesto_kont = selectbox_sa_opcijom(
+                r4_1, "Mesto kontrole:", klijenti_lista,
+                val_str(stari, "Mesto_kontrole", "") if stari is not None else "",
+                "-- Izaberi mesto kontrole --", "bp_mesto_kont"
+            )
+            f_mesto = selectbox_sa_opcijom(
+                r4_2, "Mesto:", mesta_lista,
+                val_str(stari, "Mesto", "") if stari is not None else "",
+                "-- Izaberi mesto --", "bp_mesto"
+            )
             f_napomena = r4_3.text_input("Napomena:", value=val_str(stari, "Napomena", "") if stari is not None else "")
 
             potvrdi_del = False
@@ -246,8 +274,6 @@ if is_admin:
 
             if sacuvaj_bp:
                 konacni_br = generisi_sledeci_broj_posla(df_svi, f_dat) if stari is None else f_br.strip()
-                konacni_insp = "" if f_insp == "-- Izaberi inspektora --" else f_insp.strip()
-                konacna_vrsta_r = "" if f_vrsta_r == "-- Izaberi vrstu robe --" else f_vrsta_r.strip()
 
                 if not konacni_br:
                     st.error("Broj posla je obavezan!")
@@ -260,7 +286,7 @@ if is_admin:
                                 Mesto_kontrole, Mesto, Status_naloga, Izvoz, Napomena, Izmena_statusa)
                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                             (
-                                konacni_br, f_dat, konacni_insp, f_vrsta_p.strip(), konacna_vrsta_r, f_roba.strip(),
+                                konacni_br, f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
                                 f_klijent.strip(), f_mesto_kl.strip(), f_klijent_2.strip(), f_mesto_kl_2.strip(),
                                 f_mesto_kont.strip(), f_mesto.strip(), "Otvoren", f_izvoz.strip(), f_napomena.strip(),
                                 f"{ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
@@ -277,7 +303,7 @@ if is_admin:
                                Mesto_kontrole=%s, Mesto=%s, Status_naloga=%s, Izvoz=%s, Napomena=%s, Izmena_statusa=%s
                                WHERE id=%s""",
                             (
-                                konacni_br, f_dat, konacni_insp, f_vrsta_p.strip(), konacna_vrsta_r, f_roba.strip(),
+                                konacni_br, f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
                                 f_klijent.strip(), f_mesto_kl.strip(), f_klijent_2.strip(), f_mesto_kl_2.strip(),
                                 f_mesto_kont.strip(), f_mesto.strip(), f_status, f_izvoz.strip(), f_napomena.strip(),
                                 izmena_info, int(edit_id)
