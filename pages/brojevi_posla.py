@@ -106,7 +106,7 @@ if is_admin:
             st.rerun()
 
     if st.session_state["prikazi_formu_bp"]:
-        df_zap = run_query("SELECT * FROM Zaposleni")
+        df_zap = run_query("SELECT * FROM zaposleni")
         inspektori_lista = []
         if df_zap is not None and not df_zap.empty:
             for _, r in df_zap.iterrows():
