@@ -56,6 +56,14 @@ def val_str(red, kolona, prazno="-"):
     return str(v).strip()
 
 
+def je_filijala_jedan(val):
+    if val is None or pd.isna(val):
+        return False
+    if isinstance(val, (int, float)):
+        return int(val) == 1
+    return str(val).strip().lower() in ["1", "true", "da"]
+
+
 def generisi_sledeci_broj_posla(df_brojevi, datum_naloga):
     """Pregleda postojeće brojeve u bazi za zadnje dve cifre godine (xx/GG) i vraća max + 1."""
     godina_2 = datum_naloga.strftime("%y")
@@ -86,6 +94,56 @@ def lista_iz_kolone(df, kolona):
             stavke.append(s)
     stavke.sort()
     return stavke
+
+
+def mesta_za_klijenta(df_klijenti, naziv_klijenta, sva_mesta):
+    """
+    Vraća mesta za izabranog klijenta tako da mesta gde je filijala == 1 idu prva,
+    a ostala mesta istog klijenta idu posle kao opciona.
+    """
+    if not naziv_klijenta or df_klijenti is None or df_klijenti.empty:
+        return sva_mesta
+    if "klijent" not in df_klijenti.columns or "mesto" not in df_klijenti.columns:
+        return sva_mesta
+
+    cilj = naziv_klijenta.strip().lower()
+    prioritetna = []
+    opciona = []
+
+    for _, r in df_klijenti.iterrows():
+        k_val = str(r["klijent"]).strip().lower() if pd.notna(r["klijent"]) else ""
+        m_val = str(r["mesto"]).strip() if pd.notna(r["mesto"]) else ""
+        if k_val != cilj or not m_val:
+            continue
+
+        f_val = r["filijala"] if "filijala" in r else None
+        if je_filijala_jedan(f_val):
+            if m_val not in prioritetna:
+                prioritetna.append(m_val)
+        else:
+            if m_val not in opciona:
+                opciona.append(m_val)
+
+    prioritetna.sort()
+    opciona = [m for m in sorted(opciona) if m not in prioritetna]
+
+    rezultat = prioritetna + opciona
+    return rezultat if rezultat else sva_mesta
+
+
+def ima_filijalu_jedan(df_klijenti, naziv_klijenta, izabrano_mesto):
+    if not naziv_klijenta or not izabrano_mesto or df_klijenti is None or df_klijenti.empty:
+        return False
+    if "filijala" not in df_klijenti.columns:
+        return False
+    cilj_k = naziv_klijenta.strip().lower()
+    cilj_m = izabrano_mesto.strip().lower()
+    for _, r in df_klijenti.iterrows():
+        k_val = str(r["klijent"]).strip().lower() if "klijent" in r and pd.notna(r["klijent"]) else ""
+        m_val = str(r["mesto"]).strip().lower() if "mesto" in r and pd.notna(r["mesto"]) else ""
+        if k_val == cilj_k and m_val == cilj_m and je_filijala_jedan(r["filijala"]):
+            return True
+    return False
 
 
 def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_label, key):
@@ -129,9 +187,11 @@ if is_admin:
         df_zap = run_query("SELECT ime_prezime FROM zaposleni ORDER BY ime_prezime ASC")
         inspektori_lista = lista_iz_kolone(df_zap, "ime_prezime")
 
-        df_klijenti = run_query("SELECT klijent, mesto FROM klijenti")
+        df_klijenti = run_query("SELECT klijent, mesto, filijala FROM klijenti")
+        if df_klijenti is None or df_klijenti.empty:
+            df_klijenti = run_query("SELECT klijent, mesto FROM klijenti")
         klijenti_lista = lista_iz_kolone(df_klijenti, "klijent")
-        mesta_lista = lista_iz_kolone(df_klijenti, "mesto")
+        sva_mesta_lista = lista_iz_kolone(df_klijenti, "mesto")
 
         df_kat = run_query("SELECT naziv FROM Kategorija ORDER BY naziv ASC")
         vrste_robe_lista = lista_iz_kolone(df_kat, "naziv")
@@ -212,21 +272,32 @@ if is_admin:
                 val_str(stari, "Klijent", "") if stari is not None else "",
                 "-- Izaberi klijenta --", "bp_klijent"
             )
+            mesta_k1 = mesta_za_klijenta(df_klijenti, f_klijent, sva_mesta_lista)
             f_mesto_kl = selectbox_sa_opcijom(
-                r3_2, "Mesto klijenta:", mesta_lista,
+                r3_2, "Mesto klijenta:", mesta_k1,
                 val_str(stari, "Mesto_klijenta", "") if stari is not None else "",
                 "-- Izaberi mesto --", "bp_mesto_kl"
             )
+
             f_klijent_2 = selectbox_sa_opcijom(
                 r3_3, "Klijent 2:", klijenti_lista,
                 val_str(stari, "Klijent_2", "") if stari is not None else "",
                 "-- Izaberi klijenta 2 --", "bp_klijent_2"
             )
+            mesta_k2 = mesta_za_klijenta(df_klijenti, f_klijent_2, sva_mesta_lista)
             f_mesto_kl_2 = selectbox_sa_opcijom(
-                r3_4, "Mesto klijenta 2:", mesta_lista,
+                r3_4, "Mesto klijenta 2:", mesta_k2,
                 val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "",
                 "-- Izaberi mesto 2 --", "bp_mesto_kl_2"
             )
+
+            napomene_fil = []
+            if ima_filijalu_jedan(df_klijenti, f_klijent, f_mesto_kl):
+                napomene_fil.append(f"Klijent: {f_mesto_kl} (glavna filijala = 1)")
+            if ima_filijalu_jedan(df_klijenti, f_klijent_2, f_mesto_kl_2):
+                napomene_fil.append(f"Klijent 2: {f_mesto_kl_2} (glavna filijala = 1)")
+            if napomene_fil:
+                st.caption("🏢 " + " | ".join(napomene_fil))
 
             r4_1, r4_2, r4_3 = st.columns([1.2, 1.2, 2.6])
             f_mesto_kont = selectbox_sa_opcijom(
@@ -234,8 +305,9 @@ if is_admin:
                 val_str(stari, "Mesto_kontrole", "") if stari is not None else "",
                 "-- Izaberi mesto kontrole --", "bp_mesto_kont"
             )
+            mesta_mk = mesta_za_klijenta(df_klijenti, f_mesto_kont, sva_mesta_lista)
             f_mesto = selectbox_sa_opcijom(
-                r4_2, "Mesto:", mesta_lista,
+                r4_2, "Mesto:", mesta_mk,
                 val_str(stari, "Mesto", "") if stari is not None else "",
                 "-- Izaberi mesto --", "bp_mesto"
             )
