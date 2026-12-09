@@ -11,6 +11,32 @@ st.set_page_config(page_title="Brojevi posla - BV Sistem", layout="wide")
 st.markdown("""
     <style>
         [data-testid="stSidebarNav"] ul { display: none; }
+        .akcije-red {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+            margin-top: 6px;
+        }
+        .wa-btn-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            border-radius: 0.5rem;
+            border: 1px solid rgba(49, 51, 63, 0.2);
+            background-color: #25D366;
+            color: #ffffff !important;
+            text-decoration: none !important;
+            font-size: 1.05rem;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .wa-btn-link:hover {
+            background-color: #1ebe5d;
+            border-color: #1ebe5d;
+        }
         @media (max-width: 768px) {
             .block-container {
                 padding-top: 1rem !important;
@@ -24,6 +50,11 @@ st.markdown("""
                 padding-left: 0.45rem !important;
                 padding-right: 0.45rem !important;
                 font-size: 0.85rem !important;
+            }
+            .wa-btn-link {
+                width: 34px;
+                height: 34px;
+                font-size: 0.95rem;
             }
         }
     </style>
@@ -285,12 +316,21 @@ def prikazi_izgled_naloga(podaci, za_kreiranje=False):
             c3.markdown(f"**Status naloga:** {podaci.get('Status_naloga', 'Otvoren')}")
 
         ima_k2 = bool(podaci.get("Klijent_2") or podaci.get("Mesto_klijenta_2"))
-        if ima_k2:
+        if za_kreiranje:
             ck1, ck2 = st.columns(2)
             ck1.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
-            ck2.markdown(f"**Klijent 2:** {format_par_naziv_mesto(podaci.get('Klijent_2'), podaci.get('Mesto_klijenta_2'))}")
+            if ima_k2:
+                k2_opis = format_par_naziv_mesto(podaci.get("Klijent_2"), podaci.get("Mesto_klijenta_2"))
+                ck2.markdown(f"**Dupla nominacija:** Da — {k2_opis}")
+            else:
+                ck2.markdown("**Dupla nominacija:** Ne")
         else:
-            st.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
+            if ima_k2:
+                ck1, ck2 = st.columns(2)
+                ck1.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
+                ck2.markdown(f"**Klijent 2:** {format_par_naziv_mesto(podaci.get('Klijent_2'), podaci.get('Mesto_klijenta_2'))}")
+            else:
+                st.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
 
         c_mk, c_vp = st.columns(2)
         c_mk.markdown(f"**Mesto kontrole:** {format_par_naziv_mesto(podaci.get('Mesto_kontrole'), podaci.get('Mesto'))}")
@@ -346,6 +386,25 @@ def upisi_novi_nalog_u_bazu(nacrt):
     return bool(ok), konacni_br, None
 
 
+def primeni_grupni_status(selektovani_ids, novi_status):
+    if not selektovani_ids:
+        st.warning("⚠️ Prvo štikliraj bar jedan nalog za promenu statusa!")
+        return
+    izmena_zapis = f"{novi_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
+    placeholders = ", ".join(["%s"] * len(selektovani_ids))
+    sql = f"UPDATE Brojevi_posla SET Status_naloga = %s, Izmena_statusa = %s WHERE id IN ({placeholders})"
+    ok = execute_db(sql, [novi_status, izmena_zapis] + selektovani_ids)
+    if ok:
+        for sid in selektovani_ids:
+            if f"sel_bp_{sid}" in st.session_state:
+                del st.session_state[f"sel_bp_{sid}"]
+        st.session_state["grupni_status_upit"] = False
+        st.success(f"✅ Status za {len(selektovani_ids)} nalog(a) je promenjen u '{novi_status}'!")
+        st.rerun()
+    else:
+        st.error("Greška pri promeni statusa u bazi.")
+
+
 st.title("🔢 Brojevi posla")
 
 df_svi = run_query("SELECT * FROM Brojevi_posla ORDER BY Datum DESC, id DESC")
@@ -363,6 +422,8 @@ if is_admin:
         st.session_state["postojeći_duplikat_nalog"] = None
     if "whatsapp_poslat_link" not in st.session_state:
         st.session_state["whatsapp_poslat_link"] = None
+    if "grupni_status_upit" not in st.session_state:
+        st.session_state["grupni_status_upit"] = False
 
     if st.session_state["whatsapp_poslat_link"] is not None:
         wa_info = st.session_state["whatsapp_poslat_link"]
@@ -791,29 +852,38 @@ if not df_radni.empty and pretraga:
 
 st.markdown("---")
 
+klik_zatvori_grupno = False
+klik_storniraj_grupno = False
+
 if is_admin and not df_radni.empty:
-    c_naslov, c_stat_izbor, c_stat_btn = st.columns([2.8, 1.2, 1.2])
+    c_naslov, c_stat_btn = st.columns([3.8, 1.4])
     c_naslov.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
-    novi_grupni_status = c_stat_izbor.selectbox(
-        "Novi status:",
-        ["Zatvoren", "Storniran"],
-        key="grupni_status_izbor",
-        label_visibility="collapsed"
-    )
-    klik_izmeni_status = c_stat_btn.button(
+    if c_stat_btn.button(
         "🔄 Izmeni status",
         type="primary",
-        use_container_width=True
-    )
+        use_container_width=True,
+        key="btn_pokreni_izmenu_statusa"
+    ):
+        st.session_state["grupni_status_upit"] = not st.session_state["grupni_status_upit"]
+        st.rerun()
+
+    if st.session_state["grupni_status_upit"]:
+        with st.container(border=True):
+            st.markdown("**Izaberi novi status za selektovane naloge:**")
+            g1, g2, g3 = st.columns([1.4, 1.4, 1.0])
+            klik_zatvori_grupno = g1.button("Zatvoren", type="primary", use_container_width=True, key="btn_stat_zatvoren")
+            klik_storniraj_grupno = g2.button("Storniran", use_container_width=True, key="btn_stat_storniran")
+            if g3.button("Otkaži", use_container_width=True, key="btn_stat_otkazi"):
+                st.session_state["grupni_status_upit"] = False
+                st.rerun()
+
     st.markdown(
         "<div style='text-align: right; font-size: 12px; color: gray; margin-bottom: 4px;'>"
-        "☑️ <b>Selektuj</b> &nbsp;&nbsp; ✏️ <b>Izmeni</b></div>",
+        "☑️ <b>Selektuj</b> &nbsp;&nbsp; ✏️ <b>Izmeni</b> &nbsp;&nbsp; 💬 <b>Pošalji</b></div>",
         unsafe_allow_html=True
     )
 else:
     st.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
-    novi_grupni_status = None
-    klik_izmeni_status = False
 
 if df_radni.empty:
     st.warning("Nema otvorenih naloga koji odgovaraju zadatoj pretrazi.")
@@ -864,11 +934,29 @@ else:
         else:
             status_prikaz = status_naloga
 
+        wa_url_red = napravi_whatsapp_url(
+            {
+                "Datum": red.get("Datum") if "Datum" in red else None,
+                "Klijent": klijent,
+                "Mesto_klijenta": mesto_kl,
+                "Klijent_2": klijent_2,
+                "Mesto_klijenta_2": mesto_kl_2,
+                "Mesto_kontrole": mesto_kontrole,
+                "Mesto": mesto,
+                "Vrsta_posla": vrsta_posla if vrsta_posla != "-" else "",
+                "Vrsta_robe": vrsta_robe if vrsta_robe != "-" else "",
+                "Roba": roba if roba != "-" else "",
+                "Izvoz": izvoz,
+                "Napomena": napomena if napomena != "-" else "",
+            },
+            br_posla,
+        )
+
         with st.container(border=True):
             cols = (
-                st.columns([1.25, 1.05, 2.35, 1.6, 1.55, 1.5, 1.05, 0.28, 0.34])
+                st.columns([1.2, 1.0, 2.25, 1.55, 1.5, 1.45, 1.0, 0.32, 0.85])
                 if is_admin
-                else st.columns([1.25, 1.05, 2.45, 1.7, 1.7, 1.5, 1.1])
+                else st.columns([1.25, 1.05, 2.35, 1.65, 1.65, 1.45, 1.05, 0.45])
             )
             cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
             cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
@@ -885,13 +973,27 @@ else:
                         selektovani_ids.append(bp_id)
 
                 with cols[8]:
-                    if st.button("✏️", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
-                        st.session_state["edit_bp_id"] = bp_id
-                        st.session_state["prikazi_formu_bp"] = True
-                        st.session_state["nacrt_novi_nalog"] = None
-                        st.session_state["postojeći_duplikat_nalog"] = None
-                        st.session_state["whatsapp_poslat_link"] = None
-                        st.rerun()
+                    ak_c1, ak_c2 = st.columns([1, 1])
+                    with ak_c1:
+                        st.markdown("<div style='margin-top: 4px;'></div>", unsafe_allow_html=True)
+                        if st.button("✏️", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
+                            st.session_state["edit_bp_id"] = bp_id
+                            st.session_state["prikazi_formu_bp"] = True
+                            st.session_state["nacrt_novi_nalog"] = None
+                            st.session_state["postojeći_duplikat_nalog"] = None
+                            st.session_state["whatsapp_poslat_link"] = None
+                            st.rerun()
+                    with ak_c2:
+                        st.markdown(
+                            f"<div style='margin-top: 4px;'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
+                            unsafe_allow_html=True,
+                        )
+            else:
+                with cols[7]:
+                    st.markdown(
+                        f"<div style='margin-top: 6px; text-align: right;'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
+                        unsafe_allow_html=True,
+                    )
 
             detalji = [f"👤 Inspektor: {inspektor}"]
             if izvoz:
@@ -901,19 +1003,7 @@ else:
 
             st.caption("  |  ".join(detalji))
 
-    if is_admin and klik_izmeni_status:
-        if not selektovani_ids:
-            st.warning("⚠️ Prvo štikliraj bar jedan nalog za promenu statusa!")
-        else:
-            izmena_zapis = f"{novi_grupni_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
-            placeholders = ", ".join(["%s"] * len(selektovani_ids))
-            sql = f"UPDATE Brojevi_posla SET Status_naloga = %s, Izmena_statusa = %s WHERE id IN ({placeholders})"
-            ok = execute_db(sql, [novi_grupni_status, izmena_zapis] + selektovani_ids)
-            if ok:
-                for sid in selektovani_ids:
-                    if f"sel_bp_{sid}" in st.session_state:
-                        del st.session_state[f"sel_bp_{sid}"]
-                st.success(f"✅ Status za {len(selektovani_ids)} nalog(a) je promenjen u '{novi_grupni_status}'!")
-                st.rerun()
-            else:
-                st.error("Greška pri promeni statusa u bazi.")
+    if is_admin and klik_zatvori_grupno:
+        primeni_grupni_status(selektovani_ids, "Zatvoren")
+    elif is_admin and klik_storniraj_grupno:
+        primeni_grupni_status(selektovani_ids, "Storniran")
