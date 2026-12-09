@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import re
+import urllib.parse
 from datetime import datetime
 from db_utils import run_query, execute_db
 from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMINISTRATOR
@@ -67,6 +68,51 @@ def je_filijala_jedan(val):
 def je_status_otvoren(status_val):
     s = normalizuj_tekst(status_val)
     return s.startswith("otvoren")
+
+
+def format_par_naziv_mesto(naziv, mesto):
+    n = (naziv or "").strip()
+    m = (mesto or "").strip()
+    if n and m:
+        return f"{n} ({m})"
+    return n or m or "-"
+
+
+def format_izvoz_da_ne(val):
+    s = normalizuj_tekst(val)
+    if s in ["da", "yes", "true", "1", "izvoz"]:
+        return "Da"
+    return "Ne"
+
+
+def napravi_whatsapp_url(podaci, br_posla):
+    dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
+    datum_txt = dt_p.strftime("%d.%m.%Y.") if pd.notnull(dt_p) else "-"
+    klijent_txt = format_par_naziv_mesto(podaci.get("Klijent"), podaci.get("Mesto_klijenta"))
+    mk_txt = format_par_naziv_mesto(podaci.get("Mesto_kontrole"), podaci.get("Mesto"))
+    izvoz_txt = format_izvoz_da_ne(podaci.get("Izvoz"))
+
+    linije = [
+        f"Nalog br: {br_posla}",
+        f"Datum: {datum_txt}",
+        f"Klijent: {klijent_txt}",
+    ]
+    if podaci.get("Klijent_2") or podaci.get("Mesto_klijenta_2"):
+        k2_txt = format_par_naziv_mesto(podaci.get("Klijent_2"), podaci.get("Mesto_klijenta_2"))
+        linije.append(f"Klijent 2: {k2_txt}")
+
+    linije.extend([
+        f"Mesto kontrole: {mk_txt}",
+        f"Vrsta posla: {podaci.get('Vrsta_posla') or '-'}",
+        f"Vrsta robe: {podaci.get('Vrsta_robe') or '-'}",
+        f"Roba: {podaci.get('Roba') or '-'}",
+        f"Izvoz: {izvoz_txt}",
+    ])
+    if podaci.get("Napomena"):
+        linije.append(f"Napomena: {podaci.get('Napomena')}")
+
+    tekst = "\n".join(linije)
+    return "https://api.whatsapp.com/send?text=" + urllib.parse.quote(tekst)
 
 
 def generisi_sledeci_broj_posla(df_brojevi, datum_naloga):
@@ -223,36 +269,81 @@ def pronadji_duplikat_naloga(df_brojevi, novi_podaci):
     return None
 
 
-def prikazi_izgled_naloga(podaci):
-    """Prikazuje čitljiv izgled naloga (za potvrdu pre upisa ili za već zaveden nalog)."""
+def prikazi_izgled_naloga(podaci, za_kreiranje=False):
+    """Prikazuje čitljiv izgled naloga (za potvrdu kreiranja ili za već zaveden nalog)."""
     with st.container(border=True):
-        c1, c2, c3 = st.columns(3)
-        c1.markdown(f"**Broj posla:** {podaci.get('Br_posla', '-')}")
-        dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
-        c2.markdown(f"**Datum:** {dt_p.strftime('%d.%m.%Y.') if pd.notnull(dt_p) else '-'}")
-        c3.markdown(f"**Status naloga:** {podaci.get('Status_naloga', 'Otvoren')}")
-
-        c4, c5, c6 = st.columns(3)
-        c4.markdown(f"**Inspektor:** {podaci.get('Inspektor') or '-'}")
-        c5.markdown(f"**Vrsta posla:** {podaci.get('Vrsta_posla') or '-'}")
-        c6.markdown(f"**Vrsta robe / Roba:** {podaci.get('Vrsta_robe') or '-'} / {podaci.get('Roba') or '-'}")
-
-        c7, c8 = st.columns(2)
-        k1_txt = f"{podaci.get('Klijent') or '-'} ({podaci.get('Mesto_klijenta') or '-'})"
-        c7.markdown(f"**Klijent i mesto:** {k1_txt}")
-        if podaci.get("Klijent_2") or podaci.get("Mesto_klijenta_2"):
-            k2_txt = f"{podaci.get('Klijent_2') or '-'} ({podaci.get('Mesto_klijenta_2') or '-'})"
-            c8.markdown(f"**Klijent 2 i mesto 2:** {k2_txt}")
+        if za_kreiranje:
+            c1, c2 = st.columns(2)
+            c1.markdown(f"**Broj posla:** {podaci.get('Br_posla', '-')}")
+            dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
+            c2.markdown(f"**Datum:** {dt_p.strftime('%d.%m.%Y.') if pd.notnull(dt_p) else '-'}")
         else:
-            c8.markdown("**Dupla nominacija:** Ne")
+            c1, c2, c3 = st.columns(3)
+            c1.markdown(f"**Broj posla:** {podaci.get('Br_posla', '-')}")
+            dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
+            c2.markdown(f"**Datum:** {dt_p.strftime('%d.%m.%Y.') if pd.notnull(dt_p) else '-'}")
+            c3.markdown(f"**Status naloga:** {podaci.get('Status_naloga', 'Otvoren')}")
 
-        c9, c10, c11 = st.columns(3)
-        c9.markdown(f"**Mesto kontrole:** {podaci.get('Mesto_kontrole') or '-'}")
-        c10.markdown(f"**Mesto:** {podaci.get('Mesto') or '-'}")
-        c11.markdown(f"**Izvoz:** {podaci.get('Izvoz') or '-'}")
+        ima_k2 = bool(podaci.get("Klijent_2") or podaci.get("Mesto_klijenta_2"))
+        if ima_k2:
+            ck1, ck2 = st.columns(2)
+            ck1.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
+            ck2.markdown(f"**Klijent 2:** {format_par_naziv_mesto(podaci.get('Klijent_2'), podaci.get('Mesto_klijenta_2'))}")
+        else:
+            st.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
+
+        c_mk, c_vp = st.columns(2)
+        c_mk.markdown(f"**Mesto kontrole:** {format_par_naziv_mesto(podaci.get('Mesto_kontrole'), podaci.get('Mesto'))}")
+        c_vp.markdown(f"**Vrsta posla:** {podaci.get('Vrsta_posla') or '-'}")
+
+        c_vr, c_rb, c_iz = st.columns(3)
+        c_vr.markdown(f"**Vrsta robe:** {podaci.get('Vrsta_robe') or '-'}")
+        c_rb.markdown(f"**Roba:** {podaci.get('Roba') or '-'}")
+        c_iz.markdown(f"**Izvoz:** {format_izvoz_da_ne(podaci.get('Izvoz'))}")
 
         if podaci.get("Napomena"):
             st.caption(f"📝 Napomena: {podaci.get('Napomena')}")
+
+
+def upisi_novi_nalog_u_bazu(nacrt):
+    """Upisuje nacrt naloga u bazu uz proveru duplikata i vraća (ok, konacni_br, dupl_provera)."""
+    df_sveze = run_query("SELECT * FROM Brojevi_posla")
+    if df_sveze is None:
+        df_sveze = pd.DataFrame()
+
+    dupl_provera = pronadji_duplikat_naloga(df_sveze, {**nacrt, "Br_posla": ""})
+    if dupl_provera is not None:
+        return False, None, dupl_provera
+
+    konacni_br = generisi_sledeci_broj_posla(df_sveze, nacrt["Datum"])
+    izvoz_db = "Izvoz" if format_izvoz_da_ne(nacrt.get("Izvoz")) == "Da" else ""
+
+    ok = execute_db(
+        """INSERT INTO Brojevi_posla
+           (Br_posla, Datum, Inspektor, Vrsta_posla, Vrsta_robe, Roba,
+            Klijent, Mesto_klijenta, Klijent_2, Mesto_klijenta_2,
+            Mesto_kontrole, Mesto, Status_naloga, Izvoz, Napomena, Izmena_statusa)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        (
+            konacni_br,
+            nacrt["Datum"],
+            nacrt["Inspektor"],
+            nacrt["Vrsta_posla"],
+            nacrt["Vrsta_robe"],
+            nacrt["Roba"],
+            nacrt["Klijent"],
+            nacrt["Mesto_klijenta"],
+            nacrt["Klijent_2"],
+            nacrt["Mesto_klijenta_2"],
+            nacrt["Mesto_kontrole"],
+            nacrt["Mesto"],
+            "Otvoren",
+            izvoz_db,
+            nacrt["Napomena"],
+            f"{ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})",
+        ),
+    )
+    return bool(ok), konacni_br, None
 
 
 st.title("🔢 Brojevi posla")
@@ -270,6 +361,16 @@ if is_admin:
         st.session_state["nacrt_novi_nalog"] = None
     if "postojeći_duplikat_nalog" not in st.session_state:
         st.session_state["postojeći_duplikat_nalog"] = None
+    if "whatsapp_poslat_link" not in st.session_state:
+        st.session_state["whatsapp_poslat_link"] = None
+
+    if st.session_state["whatsapp_poslat_link"] is not None:
+        wa_info = st.session_state["whatsapp_poslat_link"]
+        st.success(f"✅ Nalog {wa_info['br']} je sačuvan u bazi.")
+        st.link_button("📲 Otvori WhatsApp poruku", wa_info["url"], type="primary")
+        if st.button("Zatvori", key="btn_zatvori_wa_link"):
+            st.session_state["whatsapp_poslat_link"] = None
+            st.rerun()
 
     edit_id = st.session_state["edit_bp_id"]
     stari = None
@@ -282,6 +383,7 @@ if is_admin:
     ima_ekran_potvrde_ili_duplikata = (
         st.session_state["nacrt_novi_nalog"] is not None
         or st.session_state["postojeći_duplikat_nalog"] is not None
+        or st.session_state["whatsapp_poslat_link"] is not None
     )
 
     if not je_novi_unos and not ima_ekran_potvrde_ili_duplikata:
@@ -290,6 +392,7 @@ if is_admin:
             st.session_state["edit_bp_id"] = None
             st.session_state["nacrt_novi_nalog"] = None
             st.session_state["postojeći_duplikat_nalog"] = None
+            st.session_state["whatsapp_poslat_link"] = None
             st.session_state["prikazi_formu_bp"] = True
             st.rerun()
 
@@ -298,7 +401,7 @@ if is_admin:
         dupl = st.session_state["postojeći_duplikat_nalog"]
         br_post = dupl.get("Br_posla", "-")
         st.error(f"Nalog već zaveden pod brojem {br_post}")
-        prikazi_izgled_naloga(dupl)
+        prikazi_izgled_naloga(dupl, za_kreiranje=False)
         if st.button("Zatvori", type="primary", key="btn_zatvori_duplikat"):
             st.session_state["postojeći_duplikat_nalog"] = None
             st.session_state["prikazi_formu_bp"] = False
@@ -309,15 +412,16 @@ if is_admin:
         nacrt = st.session_state["nacrt_novi_nalog"]
         br_novi = nacrt.get("Br_posla", "-")
         st.success(f"Nalog je uspešno kreiran pod brojem {br_novi}")
-        prikazi_izgled_naloga(nacrt)
+        prikazi_izgled_naloga(nacrt, za_kreiranje=True)
 
-        b_sac, b_otk = st.columns(2)
+        b_otk, b_sac, b_sac_pos = st.columns(3)
+        if b_otk.button("Otkaži", use_container_width=True, key="btn_otkazi_nacrt"):
+            st.session_state["nacrt_novi_nalog"] = None
+            st.session_state["prikazi_formu_bp"] = False
+            st.rerun()
+
         if b_sac.button("Sačuvaj", type="primary", use_container_width=True, key="btn_potvrdi_sacuvaj_nacrt"):
-            df_sveze = run_query("SELECT * FROM Brojevi_posla")
-            if df_sveze is None:
-                df_sveze = pd.DataFrame()
-            konacni_br = generisi_sledeci_broj_posla(df_sveze, nacrt["Datum"])
-            dupl_provera = pronadji_duplikat_naloga(df_sveze, {**nacrt, "Br_posla": ""})
+            ok, konacni_br, dupl_provera = upisi_novi_nalog_u_bazu(nacrt)
             if dupl_provera is not None:
                 st.session_state["nacrt_novi_nalog"] = None
                 st.session_state["postojeći_duplikat_nalog"] = {
@@ -338,42 +442,40 @@ if is_admin:
                     "Napomena": val_str(dupl_provera, "Napomena", ""),
                 }
                 st.rerun()
-
-            ok = execute_db(
-                """INSERT INTO Brojevi_posla
-                   (Br_posla, Datum, Inspektor, Vrsta_posla, Vrsta_robe, Roba,
-                    Klijent, Mesto_klijenta, Klijent_2, Mesto_klijenta_2,
-                    Mesto_kontrole, Mesto, Status_naloga, Izvoz, Napomena, Izmena_statusa)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                (
-                    konacni_br,
-                    nacrt["Datum"],
-                    nacrt["Inspektor"],
-                    nacrt["Vrsta_posla"],
-                    nacrt["Vrsta_robe"],
-                    nacrt["Roba"],
-                    nacrt["Klijent"],
-                    nacrt["Mesto_klijenta"],
-                    nacrt["Klijent_2"],
-                    nacrt["Mesto_klijenta_2"],
-                    nacrt["Mesto_kontrole"],
-                    nacrt["Mesto"],
-                    "Otvoren",
-                    nacrt["Izvoz"],
-                    nacrt["Napomena"],
-                    f"{ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})",
-                ),
-            )
             if ok:
                 st.session_state["nacrt_novi_nalog"] = None
                 st.session_state["prikazi_formu_bp"] = False
                 st.success(f"✅ Nalog {konacni_br} je uspešno sačuvan u bazi!")
                 st.rerun()
 
-        if b_otk.button("Otkaži", use_container_width=True, key="btn_otkazi_nacrt"):
-            st.session_state["nacrt_novi_nalog"] = None
-            st.session_state["prikazi_formu_bp"] = False
-            st.rerun()
+        if b_sac_pos.button("Sačuvaj i pošalji", use_container_width=True, key="btn_potvrdi_sacuvaj_i_posalji"):
+            ok, konacni_br, dupl_provera = upisi_novi_nalog_u_bazu(nacrt)
+            if dupl_provera is not None:
+                st.session_state["nacrt_novi_nalog"] = None
+                st.session_state["postojeći_duplikat_nalog"] = {
+                    "Br_posla": val_str(dupl_provera, "Br_posla"),
+                    "Datum": dupl_provera.get("Datum"),
+                    "Status_naloga": val_str(dupl_provera, "Status_naloga"),
+                    "Inspektor": val_str(dupl_provera, "Inspektor", ""),
+                    "Vrsta_posla": val_str(dupl_provera, "Vrsta_posla", ""),
+                    "Vrsta_robe": val_str(dupl_provera, "Vrsta_robe", ""),
+                    "Roba": val_str(dupl_provera, "Roba", ""),
+                    "Klijent": val_str(dupl_provera, "Klijent", ""),
+                    "Mesto_klijenta": val_str(dupl_provera, "Mesto_klijenta", ""),
+                    "Klijent_2": val_str(dupl_provera, "Klijent_2", ""),
+                    "Mesto_klijenta_2": val_str(dupl_provera, "Mesto_klijenta_2", ""),
+                    "Mesto_kontrole": val_str(dupl_provera, "Mesto_kontrole", ""),
+                    "Mesto": val_str(dupl_provera, "Mesto", ""),
+                    "Izvoz": val_str(dupl_provera, "Izvoz", ""),
+                    "Napomena": val_str(dupl_provera, "Napomena", ""),
+                }
+                st.rerun()
+            if ok:
+                wa_url = napravi_whatsapp_url(nacrt, konacni_br)
+                st.session_state["nacrt_novi_nalog"] = None
+                st.session_state["prikazi_formu_bp"] = False
+                st.session_state["whatsapp_poslat_link"] = {"br": konacni_br, "url": wa_url}
+                st.rerun()
 
     # 3. Forma za novi nalog ili izmenu postojećeg naloga
     elif st.session_state["prikazi_formu_bp"]:
@@ -460,11 +562,8 @@ if is_admin:
                     r2_3.selectbox("Roba *:", ["-- Nema vidljivih kultura za ovu vrstu --"], index=0, disabled=True, key="bp_roba_empty")
                     f_roba = ""
 
-            tren_izvoz = val_str(stari, "Izvoz", "") if stari is not None else ""
-            with r2_4:
-                st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
-                izvoz_cekiran = st.checkbox("Izvoz", value=(tren_izvoz.lower() == "izvoz"), key="bp_izvoz_cb")
-            f_izvoz = "Izvoz" if izvoz_cekiran else ""
+            tren_izvoz = format_izvoz_da_ne(val_str(stari, "Izvoz", "Ne") if stari is not None else "Ne")
+            f_izvoz = r2_4.selectbox("Izvoz:", ["Ne", "Da"], index=(1 if tren_izvoz == "Da" else 0), key="bp_izvoz_sb")
 
             r3_1, r3_2, r3_3 = st.columns([1.6, 1.6, 1.3])
             f_klijent = selectbox_sa_opcijom(
@@ -546,272 +645,5 @@ if is_admin:
                 st.session_state["edit_bp_id"] = None
                 st.session_state["nacrt_novi_nalog"] = None
                 st.session_state["postojeći_duplikat_nalog"] = None
+                st.session_state["whatsapp_poslat_link"] = None
                 st.rerun()
-
-            if obrisi_bp:
-                if not potvrdi_del:
-                    st.warning("Prvo štikliraj potvrdu brisanja iznad!")
-                else:
-                    ok = execute_db("DELETE FROM Brojevi_posla WHERE id = %s", (int(edit_id),))
-                    if ok:
-                        st.session_state["prikazi_formu_bp"] = False
-                        st.session_state["edit_bp_id"] = None
-                        st.success("✅ Nalog je obrisan iz baze!")
-                        st.rerun()
-
-            if sacuvaj_bp:
-                greske = []
-                if not f_dat:
-                    greske.append("Datum")
-                if not f_insp.strip():
-                    greske.append("Inspektor")
-                if not f_vrsta_p.strip():
-                    greske.append("Vrsta posla")
-                if not f_vrsta_r.strip():
-                    greske.append("Vrsta robe")
-                if not f_roba.strip():
-                    greske.append("Roba")
-                if not f_klijent.strip():
-                    greske.append("Klijent")
-                if not f_mesto_kl.strip():
-                    greske.append("Mesto klijenta")
-                if dupla_nominacija:
-                    if not f_klijent_2.strip():
-                        greske.append("Klijent 2")
-                    if not f_mesto_kl_2.strip():
-                        greske.append("Mesto klijenta 2")
-                if not f_mesto_kont.strip():
-                    greske.append("Mesto kontrole")
-                if not f_mesto.strip():
-                    greske.append("Mesto")
-                if stari is not None and not f_br.strip():
-                    greske.append("Broj posla")
-
-                if greske:
-                    st.error("Obavezna polja nisu popunjena: " + ", ".join(greske))
-                elif stari is None:
-                    kandidat_br = generisi_sledeci_broj_posla(df_svi, f_dat)
-                    kandidat_podaci = {
-                        "Br_posla": kandidat_br,
-                        "Datum": f_dat,
-                        "Inspektor": f_insp.strip(),
-                        "Vrsta_posla": f_vrsta_p.strip(),
-                        "Vrsta_robe": f_vrsta_r.strip(),
-                        "Roba": f_roba.strip(),
-                        "Klijent": f_klijent.strip(),
-                        "Mesto_klijenta": f_mesto_kl.strip(),
-                        "Klijent_2": f_klijent_2.strip() if dupla_nominacija else "",
-                        "Mesto_klijenta_2": f_mesto_kl_2.strip() if dupla_nominacija else "",
-                        "Mesto_kontrole": f_mesto_kont.strip(),
-                        "Mesto": f_mesto.strip(),
-                        "Status_naloga": "Otvoren",
-                        "Izvoz": f_izvoz,
-                        "Napomena": f_napomena.strip(),
-                    }
-                    dupl = pronadji_duplikat_naloga(df_svi, {**kandidat_podaci, "Br_posla": ""})
-                    if dupl is not None:
-                        st.session_state["postojeći_duplikat_nalog"] = {
-                            "Br_posla": val_str(dupl, "Br_posla"),
-                            "Datum": dupl.get("Datum"),
-                            "Status_naloga": val_str(dupl, "Status_naloga"),
-                            "Inspektor": val_str(dupl, "Inspektor", ""),
-                            "Vrsta_posla": val_str(dupl, "Vrsta_posla", ""),
-                            "Vrsta_robe": val_str(dupl, "Vrsta_robe", ""),
-                            "Roba": val_str(dupl, "Roba", ""),
-                            "Klijent": val_str(dupl, "Klijent", ""),
-                            "Mesto_klijenta": val_str(dupl, "Mesto_klijenta", ""),
-                            "Klijent_2": val_str(dupl, "Klijent_2", ""),
-                            "Mesto_klijenta_2": val_str(dupl, "Mesto_klijenta_2", ""),
-                            "Mesto_kontrole": val_str(dupl, "Mesto_kontrole", ""),
-                            "Mesto": val_str(dupl, "Mesto", ""),
-                            "Izvoz": val_str(dupl, "Izvoz", ""),
-                            "Napomena": val_str(dupl, "Napomena", ""),
-                        }
-                        st.session_state["prikazi_formu_bp"] = False
-                        st.rerun()
-                    else:
-                        st.session_state["nacrt_novi_nalog"] = kandidat_podaci
-                        st.session_state["prikazi_formu_bp"] = False
-                        st.rerun()
-                else:
-                    izmena_info = stari["Izmena_statusa"] if "Izmena_statusa" in stari else None
-                    if val_str(stari, "Status_naloga", "") != f_status:
-                        izmena_info = f"{f_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
-                    ok = execute_db(
-                        """UPDATE Brojevi_posla SET
-                           Br_posla=%s, Datum=%s, Inspektor=%s, Vrsta_posla=%s, Vrsta_robe=%s, Roba=%s,
-                           Klijent=%s, Mesto_klijenta=%s, Klijent_2=%s, Mesto_klijenta_2=%s,
-                           Mesto_kontrole=%s, Mesto=%s, Status_naloga=%s, Izvoz=%s, Napomena=%s, Izmena_statusa=%s
-                           WHERE id=%s""",
-                        (
-                            f_br.strip(), f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
-                            f_klijent.strip(), f_mesto_kl.strip(),
-                            f_klijent_2.strip() if dupla_nominacija else "",
-                            f_mesto_kl_2.strip() if dupla_nominacija else "",
-                            f_mesto_kont.strip(), f_mesto.strip(), f_status, f_izvoz, f_napomena.strip(),
-                            izmena_info, int(edit_id)
-                        )
-                    )
-                    if ok:
-                        st.session_state["prikazi_formu_bp"] = False
-                        st.session_state["edit_bp_id"] = None
-                        st.success(f"✅ Nalog {f_br.strip()} je uspešno sačuvan!")
-                        st.rerun()
-
-st.markdown("---")
-if df_svi.empty:
-    st.info("Trenutno nema unetih naloga u tabeli Brojevi_posla.")
-    st.stop()
-
-mask_otvoreni = df_svi["Status_naloga"].fillna("").astype(str).str.strip().str.lower().str.startswith("otvoren")
-df_radni = df_svi[mask_otvoreni].copy()
-
-if is_admin:
-    if st.checkbox("👁️ Prikaži i zatvorene / stornirane naloge (Admin)", value=False):
-        df_radni = df_svi.copy()
-
-pretraga = st.text_input(
-    "🔎 Pretraga (broj posla, klijent, mesto, kultura/roba, inspektor, vrsta posla...):",
-    ""
-).strip()
-
-if not df_radni.empty and pretraga:
-    delovi = [normalizuj_tekst(d) for d in pretraga.split() if normalizuj_tekst(d)]
-    if delovi:
-        kolone_pretraga = [
-            c for c in [
-                "Br_posla", "Datum", "Inspektor", "Vrsta_posla", "Vrsta_robe", "Roba",
-                "Klijent", "Mesto_klijenta", "Klijent_2", "Mesto_klijenta_2",
-                "Mesto_kontrole", "Mesto", "Status_naloga", "Izvoz", "Napomena"
-            ] if c in df_radni.columns
-        ]
-        norm_serija = df_radni[kolone_pretraga].fillna("").astype(str).agg(" ".join, axis=1).apply(normalizuj_tekst)
-        df_radni = df_radni[norm_serija.apply(lambda txt: all(d in txt for d in delovi))]
-
-st.markdown("---")
-
-if is_admin and not df_radni.empty:
-    c_naslov, c_stat_izbor, c_stat_btn = st.columns([2.8, 1.2, 1.2])
-    c_naslov.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
-    novi_grupni_status = c_stat_izbor.selectbox(
-        "Novi status:",
-        ["Zatvoren", "Storniran"],
-        key="grupni_status_izbor",
-        label_visibility="collapsed"
-    )
-    klik_izmeni_status = c_stat_btn.button(
-        "🔄 Izmeni status",
-        type="primary",
-        use_container_width=True
-    )
-    st.markdown(
-        "<div style='text-align: right; font-size: 12px; color: gray; margin-bottom: 4px;'>"
-        "☑️ <b>Selektuj</b> &nbsp;&nbsp; ✏️ <b>Izmeni</b></div>",
-        unsafe_allow_html=True
-    )
-else:
-    st.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
-    novi_grupni_status = None
-    klik_izmeni_status = False
-
-if df_radni.empty:
-    st.warning("Nema otvorenih naloga koji odgovaraju zadatoj pretrazi.")
-else:
-    selektovani_ids = []
-
-    for _, red in df_radni.iterrows():
-        bp_id = int(red["id"])
-        br_posla = val_str(red, "Br_posla")
-        dt_val = pd.to_datetime(red["Datum"] if "Datum" in red else None, errors="coerce")
-        datum_str = dt_val.strftime("%d.%m.%Y.") if pd.notnull(dt_val) else "-"
-        inspektor = val_str(red, "Inspektor")
-        vrsta_posla = val_str(red, "Vrsta_posla")
-        vrsta_robe = val_str(red, "Vrsta_robe")
-        roba = val_str(red, "Roba")
-
-        klijent = val_str(red, "Klijent", "")
-        mesto_kl = val_str(red, "Mesto_klijenta", "")
-        klijent_1_pun = f"{klijent} ({mesto_kl})" if (klijent and mesto_kl) else (klijent or "-")
-
-        klijent_2 = val_str(red, "Klijent_2", "")
-        mesto_kl_2 = val_str(red, "Mesto_klijenta_2", "")
-        klijent_2_pun = f"{klijent_2} ({mesto_kl_2})" if (klijent_2 and mesto_kl_2) else klijent_2
-
-        if klijent_2_pun:
-            klijent_prikaz = f"**{klijent_1_pun}**<br>**{klijent_2_pun}**"
-        else:
-            klijent_prikaz = f"**{klijent_1_pun}**"
-
-        mesto_kontrole = val_str(red, "Mesto_kontrole", "")
-        mesto = val_str(red, "Mesto", "")
-        if mesto_kontrole and mesto:
-            mesto_kontrole_pun = f"{mesto_kontrole} ({mesto})"
-        else:
-            mesto_kontrole_pun = mesto_kontrole or mesto or "-"
-
-        status_naloga = val_str(red, "Status_naloga")
-        izvoz = val_str(red, "Izvoz", "")
-        napomena = val_str(red, "Napomena", "")
-
-        st_low = status_naloga.lower()
-        if st_low.startswith("otvoren"):
-            status_prikaz = f"🟢 {status_naloga}"
-        elif st_low.startswith("zatvoren"):
-            status_prikaz = f"🔴 {status_naloga}"
-        elif st_low.startswith("storniran"):
-            status_prikaz = f"⚫ {status_naloga}"
-        else:
-            status_prikaz = status_naloga
-
-        with st.container(border=True):
-            cols = (
-                st.columns([1.25, 1.05, 2.35, 1.6, 1.55, 1.5, 1.05, 0.28, 0.34])
-                if is_admin
-                else st.columns([1.25, 1.05, 2.45, 1.7, 1.7, 1.5, 1.1])
-            )
-            cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
-            cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
-            cols[2].markdown(f"**Klijent:**<br>{klijent_prikaz}", unsafe_allow_html=True)
-            cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
-            cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
-            cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole_pun}", unsafe_allow_html=True)
-            cols[6].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
-
-            if is_admin:
-                with cols[7]:
-                    st.markdown("<div style='margin-top: 8px;'></div>", unsafe_allow_html=True)
-                    if st.checkbox("Selektuj", key=f"sel_bp_{bp_id}", label_visibility="collapsed"):
-                        selektovani_ids.append(bp_id)
-
-                with cols[8]:
-                    if st.button("✏️", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
-                        st.session_state["edit_bp_id"] = bp_id
-                        st.session_state["prikazi_formu_bp"] = True
-                        st.session_state["nacrt_novi_nalog"] = None
-                        st.session_state["postojeći_duplikat_nalog"] = None
-                        st.rerun()
-
-            detalji = [f"👤 Inspektor: {inspektor}"]
-            if izvoz:
-                detalji.append(f"🚢 Izvoz: {izvoz}")
-            if napomena:
-                detalji.append(f"📝 Napomena: {napomena}")
-
-            st.caption("  |  ".join(detalji))
-
-    if is_admin and klik_izmeni_status:
-        if not selektovani_ids:
-            st.warning("⚠️ Prvo štikliraj bar jedan nalog za promenu statusa!")
-        else:
-            izmena_zapis = f"{novi_grupni_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
-            placeholders = ", ".join(["%s"] * len(selektovani_ids))
-            sql = f"UPDATE Brojevi_posla SET Status_naloga = %s, Izmena_statusa = %s WHERE id IN ({placeholders})"
-            ok = execute_db(sql, [novi_grupni_status, izmena_zapis] + selektovani_ids)
-            if ok:
-                for sid in selektovani_ids:
-                    if f"sel_bp_{sid}" in st.session_state:
-                        del st.session_state[f"sel_bp_{sid}"]
-                st.success(f"✅ Status za {len(selektovani_ids)} nalog(a) je promenjen u '{novi_grupni_status}'!")
-                st.rerun()
-            else:
-                st.error("Greška pri promeni statusa u bazi.")
