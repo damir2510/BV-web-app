@@ -131,21 +131,6 @@ def mesta_za_klijenta(df_klijenti, naziv_klijenta, sva_mesta):
     return rezultat if rezultat else sva_mesta
 
 
-def ima_filijalu_jedan(df_klijenti, naziv_klijenta, izabrano_mesto):
-    if not naziv_klijenta or not izabrano_mesto or df_klijenti is None or df_klijenti.empty:
-        return False
-    if "filijala" not in df_klijenti.columns:
-        return False
-    cilj_k = naziv_klijenta.strip().lower()
-    cilj_m = izabrano_mesto.strip().lower()
-    for _, r in df_klijenti.iterrows():
-        k_val = str(r["klijent"]).strip().lower() if "klijent" in r and pd.notna(r["klijent"]) else ""
-        m_val = str(r["mesto"]).strip().lower() if "mesto" in r and pd.notna(r["mesto"]) else ""
-        if k_val == cilj_k and m_val == cilj_m and je_filijala_jedan(r["filijala"]):
-            return True
-    return False
-
-
 def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_label, key):
     lista = [prazno_label] + opcije
     if trenutna_vrednost and trenutna_vrednost not in lista:
@@ -153,6 +138,22 @@ def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_lab
     idx = lista.index(trenutna_vrednost) if trenutna_vrednost in lista else 0
     izabrano = container.selectbox(label, lista, index=idx, key=key)
     return "" if izabrano == prazno_label else izabrano
+
+
+def selectbox_mesta_klijenta(container, label, opcije_mesta, trenutna_vrednost, key, podrazumevaj_prvo=False):
+    if not opcije_mesta:
+        container.selectbox(label, ["-- Nema mesta --"], index=0, disabled=True, key=key)
+        return ""
+    if trenutna_vrednost and trenutna_vrednost in opcije_mesta:
+        idx = opcije_mesta.index(trenutna_vrednost)
+    elif podrazumevaj_prvo:
+        idx = 0
+    else:
+        opcije_sa_praznim = ["-- Izaberi mesto --"] + opcije_mesta
+        izabrano = container.selectbox(label, opcije_sa_praznim, index=0, key=key)
+        return "" if izabrano == "-- Izaberi mesto --" else izabrano
+
+    return container.selectbox(label, opcije_mesta, index=idx, key=key)
 
 
 st.title("🔢 Brojevi posla")
@@ -193,6 +194,9 @@ if is_admin:
         klijenti_lista = lista_iz_kolone(df_klijenti, "klijent")
         sva_mesta_lista = lista_iz_kolone(df_klijenti, "mesto")
 
+        df_vrste_k = run_query("SELECT naziv FROM vrsta_kontrole ORDER BY naziv ASC")
+        vrste_posla_lista = lista_iz_kolone(df_vrste_k, "naziv")
+
         df_kat = run_query("SELECT naziv FROM Kategorija ORDER BY naziv ASC")
         vrste_robe_lista = lista_iz_kolone(df_kat, "naziv")
 
@@ -206,34 +210,34 @@ if is_admin:
             stari_dat = pd.to_datetime(stari["Datum"], errors="coerce") if (stari is not None and "Datum" in stari) else pd.NaT
             podrazumevani_datum = stari_dat.date() if pd.notnull(stari_dat) else datetime.now().date()
 
-            r1_1, r1_2, r1_3 = st.columns([1.2, 1.3, 2.0] if stari is None else [1.2, 1.2, 1.6])
-            f_dat = r1_1.date_input("Datum:", value=podrazumevani_datum, key="bp_datum")
-
             if stari is None:
-                auto_br = generisi_sledeci_broj_posla(df_svi, f_dat)
-                r1_2.text_input("Broj posla (automatski):", value=auto_br, disabled=True)
-                f_br = auto_br
+                r1_1, r1_2 = st.columns([1.2, 2.3])
+                f_dat = r1_1.date_input("Datum:", value=podrazumevani_datum, key="bp_datum")
+                f_br = ""
+                f_insp = selectbox_sa_opcijom(
+                    r1_2, "Inspektor:", inspektori_lista, "", "-- Izaberi inspektora --", "bp_inspektor"
+                )
+                f_status = "Otvoren"
             else:
-                f_br = r1_2.text_input("Broj posla *:", value=val_str(stari, "Br_posla", ""))
-
-            tren_insp = val_str(stari, "Inspektor", "") if stari is not None else ""
-            f_insp = selectbox_sa_opcijom(
-                r1_3, "Inspektor:", inspektori_lista, tren_insp, "-- Izaberi inspektora --", "bp_inspektor"
-            )
-
-            if stari is not None:
-                r1_4 = st.columns(1)[0]
+                r1_1, r1_2, r1_3, r1_4 = st.columns([1.1, 1.2, 1.6, 1.2])
+                f_dat = r1_1.date_input("Datum:", value=podrazumevani_datum, key="bp_datum")
+                f_br = r1_2.text_input("Broj posla *:", value=val_str(stari, "Br_posla", ""), key="bp_br_edit")
+                tren_insp = val_str(stari, "Inspektor", "")
+                f_insp = selectbox_sa_opcijom(
+                    r1_3, "Inspektor:", inspektori_lista, tren_insp, "-- Izaberi inspektora --", "bp_inspektor"
+                )
                 statusi_opcije = ["Otvoren", "Zatvoren", "Storniran"]
                 tren_st = val_str(stari, "Status_naloga", "Otvoren")
                 if tren_st and tren_st not in statusi_opcije:
                     statusi_opcije.insert(0, tren_st)
                 idx_st = statusi_opcije.index(tren_st) if tren_st in statusi_opcije else 0
                 f_status = r1_4.selectbox("Status naloga:", statusi_opcije, index=idx_st, key="bp_status")
-            else:
-                f_status = "Otvoren"
 
-            r2_1, r2_2, r2_3, r2_4 = st.columns([1.3, 1.5, 1.7, 1.2])
-            f_vrsta_p = r2_1.text_input("Vrsta posla:", value=val_str(stari, "Vrsta_posla", "") if stari is not None else "")
+            r2_1, r2_2, r2_3, r2_4 = st.columns([1.4, 1.5, 1.7, 1.1])
+            tren_vrsta_p = val_str(stari, "Vrsta_posla", "") if stari is not None else ""
+            f_vrsta_p = selectbox_sa_opcijom(
+                r2_1, "Vrsta posla:", vrste_posla_lista, tren_vrsta_p, "-- Izaberi vrstu posla --", "bp_vrsta_posla"
+            )
 
             tren_vrsta_r = val_str(stari, "Vrsta_robe", "") if stari is not None else ""
             f_vrsta_r = selectbox_sa_opcijom(
@@ -264,52 +268,66 @@ if is_admin:
                     r2_3.selectbox("Roba:", ["-- Nema vidljivih kultura za ovu vrstu --"], index=0, disabled=True, key="bp_roba_empty")
                     f_roba = ""
 
-            f_izvoz = r2_4.text_input("Izvoz:", value=val_str(stari, "Izvoz", "") if stari is not None else "")
+            tren_izvoz = val_str(stari, "Izvoz", "") if stari is not None else ""
+            with r2_4:
+                st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
+                izvoz_cekiran = st.checkbox("Izvoz", value=(tren_izvoz.lower() == "izvoz"), key="bp_izvoz_cb")
+            f_izvoz = "Izvoz" if izvoz_cekiran else ""
 
-            r3_1, r3_2, r3_3, r3_4 = st.columns(4)
+            r3_1, r3_2, r3_3 = st.columns([1.6, 1.6, 1.3])
             f_klijent = selectbox_sa_opcijom(
                 r3_1, "Klijent:", klijenti_lista,
                 val_str(stari, "Klijent", "") if stari is not None else "",
                 "-- Izaberi klijenta --", "bp_klijent"
             )
             mesta_k1 = mesta_za_klijenta(df_klijenti, f_klijent, sva_mesta_lista)
-            f_mesto_kl = selectbox_sa_opcijom(
-                r3_2, "Mesto klijenta:", mesta_k1,
+            f_mesto_kl = selectbox_mesta_klijenta(
+                r3_2,
+                "Mesto klijenta:",
+                mesta_k1,
                 val_str(stari, "Mesto_klijenta", "") if stari is not None else "",
-                "-- Izaberi mesto --", "bp_mesto_kl"
+                key=f"bp_mesto_kl_{f_klijent}",
+                podrazumevaj_prvo=bool(f_klijent),
             )
+            ima_drugi_kl = val_str(stari, "Klijent_2", "") != "-" or val_str(stari, "Mesto_klijenta_2", "") != "-" if stari is not None else False
+            with r3_3:
+                st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
+                dupla_nominacija = st.checkbox("Dupla nominacija", value=ima_drugi_kl, key="bp_dupla_nom")
 
-            f_klijent_2 = selectbox_sa_opcijom(
-                r3_3, "Klijent 2:", klijenti_lista,
-                val_str(stari, "Klijent_2", "") if stari is not None else "",
-                "-- Izaberi klijenta 2 --", "bp_klijent_2"
-            )
-            mesta_k2 = mesta_za_klijenta(df_klijenti, f_klijent_2, sva_mesta_lista)
-            f_mesto_kl_2 = selectbox_sa_opcijom(
-                r3_4, "Mesto klijenta 2:", mesta_k2,
-                val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "",
-                "-- Izaberi mesto 2 --", "bp_mesto_kl_2"
-            )
+            if dupla_nominacija:
+                r3b_1, r3b_2 = st.columns(2)
+                f_klijent_2 = selectbox_sa_opcijom(
+                    r3b_1, "Klijent 2:", klijenti_lista,
+                    val_str(stari, "Klijent_2", "") if stari is not None else "",
+                    "-- Izaberi klijenta 2 --", "bp_klijent_2"
+                )
+                mesta_k2 = mesta_za_klijenta(df_klijenti, f_klijent_2, sva_mesta_lista)
+                f_mesto_kl_2 = selectbox_mesta_klijenta(
+                    r3b_2,
+                    "Mesto klijenta 2:",
+                    mesta_k2,
+                    val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "",
+                    key=f"bp_mesto_kl_2_{f_klijent_2}",
+                    podrazumevaj_prvo=bool(f_klijent_2),
+                )
+            else:
+                f_klijent_2 = ""
+                f_mesto_kl_2 = ""
 
-            napomene_fil = []
-            if ima_filijalu_jedan(df_klijenti, f_klijent, f_mesto_kl):
-                napomene_fil.append(f"Klijent: {f_mesto_kl} (glavna filijala = 1)")
-            if ima_filijalu_jedan(df_klijenti, f_klijent_2, f_mesto_kl_2):
-                napomene_fil.append(f"Klijent 2: {f_mesto_kl_2} (glavna filijala = 1)")
-            if napomene_fil:
-                st.caption("🏢 " + " | ".join(napomene_fil))
-
-            r4_1, r4_2, r4_3 = st.columns([1.2, 1.2, 2.6])
+            r4_1, r4_2, r4_3 = st.columns([1.4, 1.4, 2.4])
             f_mesto_kont = selectbox_sa_opcijom(
                 r4_1, "Mesto kontrole:", klijenti_lista,
                 val_str(stari, "Mesto_kontrole", "") if stari is not None else "",
                 "-- Izaberi mesto kontrole --", "bp_mesto_kont"
             )
             mesta_mk = mesta_za_klijenta(df_klijenti, f_mesto_kont, sva_mesta_lista)
-            f_mesto = selectbox_sa_opcijom(
-                r4_2, "Mesto:", mesta_mk,
+            f_mesto = selectbox_mesta_klijenta(
+                r4_2,
+                "Mesto:",
+                mesta_mk,
                 val_str(stari, "Mesto", "") if stari is not None else "",
-                "-- Izaberi mesto --", "bp_mesto"
+                key=f"bp_mesto_{f_mesto_kont}",
+                podrazumevaj_prvo=bool(f_mesto_kont),
             )
             f_napomena = r4_3.text_input("Napomena:", value=val_str(stari, "Napomena", "") if stari is not None else "")
 
@@ -360,7 +378,7 @@ if is_admin:
                             (
                                 konacni_br, f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
                                 f_klijent.strip(), f_mesto_kl.strip(), f_klijent_2.strip(), f_mesto_kl_2.strip(),
-                                f_mesto_kont.strip(), f_mesto.strip(), "Otvoren", f_izvoz.strip(), f_napomena.strip(),
+                                f_mesto_kont.strip(), f_mesto.strip(), "Otvoren", f_izvoz, f_napomena.strip(),
                                 f"{ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
                             )
                         )
@@ -377,7 +395,7 @@ if is_admin:
                             (
                                 konacni_br, f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
                                 f_klijent.strip(), f_mesto_kl.strip(), f_klijent_2.strip(), f_mesto_kl_2.strip(),
-                                f_mesto_kont.strip(), f_mesto.strip(), f_status, f_izvoz.strip(), f_napomena.strip(),
+                                f_mesto_kont.strip(), f_mesto.strip(), f_status, f_izvoz, f_napomena.strip(),
                                 izmena_info, int(edit_id)
                             )
                         )
