@@ -198,6 +198,61 @@ def otkloni_spojene_u_redu(ws, red):
             ws.unmerge_cells(str(opseg))
 
 
+def formatiraj_interval_overavanja(period_provere):
+    if period_provere is None:
+        return "N/P"
+    s = str(period_provere).strip().lower()
+    if s in ["", "none", "nan", "nat", "n/p"]:
+        return "N/P"
+    m = re.search(r"(\d+)", s)
+    if not m:
+        return str(period_provere).strip()
+    broj = int(m.group(1))
+    if broj == 0:
+        return "po potrebi/zahtevu"
+    if broj == 1:
+        return "1 godina"
+    return f"{broj} godine"
+
+
+def pronadji_korisnicko_uputstvo_fajl(ins):
+    model_ap = str(ins.get("naziv_proizvodjac") or "").strip()
+    vrsta_ap = str(ins.get("vrsta_opreme") or "").strip()
+
+    try:
+        if model_ap and vrsta_ap:
+            df_u = run_query(
+                "SELECT naziv_uputstva, naziv_fajla FROM uputstva_aparata "
+                "WHERE LOWER(TRIM(naziv_proizvodjac)) = LOWER(TRIM(%s)) "
+                "AND LOWER(TRIM(vrsta_opreme)) = LOWER(TRIM(%s)) "
+                "ORDER BY id DESC",
+                (model_ap, vrsta_ap),
+            )
+        elif model_ap:
+            df_u = run_query(
+                "SELECT naziv_uputstva, naziv_fajla FROM uputstva_aparata "
+                "WHERE LOWER(TRIM(naziv_proizvodjac)) = LOWER(TRIM(%s)) "
+                "ORDER BY id DESC",
+                (model_ap,),
+            )
+        else:
+            df_u = None
+
+        if df_u is not None and not df_u.empty:
+            for _, r in df_u.iterrows():
+                naz_up = re.sub(r"\s+", " ", bez_kvacica(r.get("naziv_uputstva") or "").strip().lower())
+                naz_fajla = str(r.get("naziv_fajla") or "").strip()
+                if naz_up == "korisnicko uputstvo" and naz_fajla and naz_fajla.lower() not in ["none", "nan", "nat"]:
+                    return naz_fajla
+    except Exception:
+        pass
+
+    fallback_uputstvo = str(ins.get("uputstvo") or "").strip()
+    if fallback_uputstvo and fallback_uputstvo.lower() not in ["none", "nan", "nat"]:
+        return fallback_uputstvo
+    return "N/P"
+
+
 def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
         val = ins.get(kljuc)
@@ -207,7 +262,7 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     if not os.path.exists(putanja_sablon):
         putanja_sablon = "karton_sablon.xlsx"
     wb = openpyxl.load_workbook(putanja_sablon)
-    ws = wb.active
+    ws = wb["sablon"] if "sablon" in wb.sheetnames else wb.active
 
     upisi_u_celiju(ws, 3, 6, v("inventarni_broj"))
     upisi_u_celiju(ws, 6, 3, v("vrsta_opreme"))
@@ -221,11 +276,10 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     upisi_u_celiju(ws, 12, 3, v("klasa_tacnosti"))
     podeok_tekst = v("podeok") if v("podeok") != "N/P" else v("preciznost")
     upisi_u_celiju(ws, 11, 6, podeok_tekst)
-    upisi_u_celiju(ws, 12, 6, v("uputstvo"))
+    upisi_u_celiju(ws, 12, 6, pronadji_korisnicko_uputstvo_fajl(ins))
 
-    period = ins.get("period_provere")
-    interval_tekst = f"Interval: {period} god." if period and str(period) not in ["None", "nan", ""] else "Interval: 1 god."
-    upisi_u_celiju(ws, 15, 3, interval_tekst)
+    interval_overa = formatiraj_interval_overavanja(ins.get("period_provere"))
+    upisi_u_celiju(ws, 15, 3, f"Interval: {interval_overa}")
 
     prvi_red_k = 21
     otkloni_spojene_u_redu(ws, prvi_red_k)
@@ -288,6 +342,9 @@ def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
         return bez_kvacica(ins.get(kljuc))
 
+    uputstvo_txt = bez_kvacica(pronadji_korisnicko_uputstvo_fajl(ins))
+    interval_overa = bez_kvacica(formatiraj_interval_overavanja(ins.get("period_provere")))
+
     kulture_redovi = ""
     if not df_k.empty:
         for _, r in df_k.iterrows():
@@ -329,7 +386,11 @@ def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
             <tr><td><b>Tip / Model:</b></td><td colspan="2">{v('naziv_proizvodjac')}</td><td><b>Godina proizvodnje:</b></td><td>{v('godina_proizvodnje')}</td></tr>
             <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">TEHNICKE I METROLOSKE KARAKTERISTIKE</td></tr>
             <tr><td><b>Merni opseg:</b></td><td colspan="2">{v('opseg_merenja')}</td><td><b>Podeljak / Rezolucija:</b></td><td>{v('podeok') if v('podeok') != 'N/P' else v('preciznost')}</td></tr>
-            <tr><td><b>Klasa tacnosti / NDG:</b></td><td colspan="2">{v('klasa_tacnosti')}</td><td><b>Oznaka internog uputstva:</b></td><td>{v('uputstvo')}</td></tr>
+            <tr><td><b>Klasa tacnosti / NDG:</b></td><td colspan="2">{v('klasa_tacnosti')}</td><td><b>Oznaka internog uputstva:</b></td><td>{uputstvo_txt}</td></tr>
+            <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">PLANIRANI REZIM METROLOSKE SLEDIVOSTI I PROVERA</td></tr>
+            <tr><td><b>Zakonsko overavanje (zigosanje)</b></td><td colspan="2">Interval: {interval_overa}</td><td colspan="2">Telo: DMDM / Ovlašćeno telo</td></tr>
+            <tr><td><b>Etaloniranje</b></td><td colspan="2">Interval: ako postoji potreba</td><td colspan="2">Telo: DMDM / Ovlašćeno telo</td></tr>
+            <tr><td><b>Interna provera / Medjuprovera</b></td><td colspan="2">Interval: Prema upurstvu za internu proveru</td><td colspan="2">Metoda: Referentni uzorak</td></tr>
             <tr style="background: #1f4e78; color: white; font-weight: bold;"><td colspan="5">MERNI OPSEZI</td></tr>
             <tr style="background: #d9e1f2; font-weight: bold;"><td>Kultura</td><td>Vlaga</td><td colspan="3">Protein</td></tr>
             {kulture_redovi}
@@ -344,6 +405,9 @@ def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
 def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
         return bez_kvacica(ins.get(kljuc))
+
+    uputstvo_txt = bez_kvacica(pronadji_korisnicko_uputstvo_fajl(ins))
+    interval_overa = bez_kvacica(formatiraj_interval_overavanja(ins.get("period_provere")))
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=35, rightMargin=35, topMargin=30, bottomMargin=30)
@@ -372,7 +436,7 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
         ["Tip / Model:", v('naziv_proizvodjac'), "Godina proizvodnje:", v('godina_proizvodnje')],
         ["TEHNICKE I METROLOSKE KARAKTERISTIKE", "", "", ""],
         ["Merni opseg:", v('opseg_merenja'), "Podeljak / Rezolucija:", podeok_val],
-        ["Klasa tacnosti / NDG:", v('klasa_tacnosti'), "Oznaka internog uputstva:", v('uputstvo')],
+        ["Klasa tacnosti / NDG:", v('klasa_tacnosti'), "Oznaka internog uputstva:", uputstvo_txt],
     ]
     t_info = Table(podaci_tabela, colWidths=(120, 145, 130, 130))
     t_info.setStyle(TableStyle([
@@ -387,6 +451,24 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
         ('TEXTCOLOR', (0, 4), (3, 4), colors.white),
     ]))
     elements.append(t_info)
+    elements.append(Spacer(1, 8))
+
+    sledivost_tabela = [
+        ["PLANIRANI REZIM METROLOSKE SLEDIVOSTI I PROVERA", "", ""],
+        ["Zakonsko overavanje (zigosanje)", f"Interval: {interval_overa}", "Telo: DMDM / Ovlasteno telo"],
+        ["Etaloniranje", "Interval: ako postoji potreba", "Telo: DMDM / Ovlasteno telo"],
+        ["Interna provera / Medjuprovera", "Interval: Prema upurstvu za internu proveru", "Metoda: Referentni uzorak"],
+    ]
+    t_sled = Table(sledivost_tabela, colWidths=(165, 195, 165))
+    t_sled.setStyle(TableStyle([
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+        ('FONTNAME', (0, 0), (-1, -1), "Helvetica"),
+        ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ('SPAN', (0, 0), (2, 0)),
+        ('BACKGROUND', (0, 0), (2, 0), tamno_plava),
+        ('TEXTCOLOR', (0, 0), (2, 0), colors.white),
+    ]))
+    elements.append(t_sled)
     elements.append(Spacer(1, 8))
 
     k_redovi = [["MERNI OPSEZI", "", ""], ["Kultura", "Vlaga", "Protein"]]
@@ -725,6 +807,33 @@ try:
 
                 if st.session_state[kljuc_karton]:
                     st.markdown(generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k), unsafe_allow_html=True)
+
+                    c_dl1, c_dl2 = st.columns(2)
+                    try:
+                        pdf_bytes = generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k)
+                        c_dl1.download_button(
+                            label="⬇️ Preuzmi PDF karton",
+                            data=pdf_bytes,
+                            file_name=f"Maticni_karton_{ocisti_naziv(izabrani_broj)}.pdf",
+                            mime="application/pdf",
+                            key=f"dl_pdf_{izabrani_broj}",
+                            use_container_width=True,
+                        )
+                    except Exception as e_pdf:
+                        c_dl1.warning(f"Greška pri generisanju PDF-a: {e_pdf}")
+
+                    try:
+                        xlsx_bytes = generisi_excel_karton(ins, df_s, df_e, df_b, df_k)
+                        c_dl2.download_button(
+                            label="⬇️ Preuzmi Excel karton (.xlsx)",
+                            data=xlsx_bytes,
+                            file_name=f"Maticni_karton_{ocisti_naziv(izabrani_broj)}.xlsx",
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            key=f"dl_xlsx_{izabrani_broj}",
+                            use_container_width=True,
+                        )
+                    except Exception as e_xl:
+                        c_dl2.warning(f"Greška pri generisanju Excel kartona: {e_xl}")
 
             t1, t2, t3, t4, t5 = st.tabs(["🔧 Servis", "🧪 Etaloniranje", "📐 Baždarenje", "🌿 Kulture", "📖 Uputstva"])
             konfig = [
