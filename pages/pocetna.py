@@ -86,7 +86,7 @@ if nivo >= NIVO_SARADNIK:
     moduli.append(("📜\n\n**STANDARDI**\n\nVažeći standardi i norme", "pages/standardi.py", None))
     moduli.append(("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", None, "Stranica 'Procedure' je u pripremi."))
     moduli.append(("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", "pages/uputstva.py", None))
-    moduli.append(("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", None, "Stranica 'Obrasci' je u pripremi."))
+    moduli.append(("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", "pages/obrasci.py", None))
 else:
     st.info("👁️ Prijavljeni ste kao **Gost**. Trenutno nemate pristup poslovnim modulima — u levom meniju možete urediti svoj profil.")
 
