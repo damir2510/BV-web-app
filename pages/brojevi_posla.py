@@ -1,8 +1,9 @@
-import streamlit as st
-import pandas as pd
+import json
 import re
-import urllib.parse
 from datetime import datetime
+import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
 from db_utils import run_query, execute_db
 from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMINISTRATOR
 
@@ -21,12 +22,6 @@ st.markdown("""
             line-height: 1.25 !important;
             font-size: 0.9rem !important;
         }
-        .akcije-grupa {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 8px;
-        }
         .akcije-grupa .stButton > button {
             white-space: nowrap !important;
             min-width: fit-content !important;
@@ -34,25 +29,6 @@ st.markdown("""
             font-size: 0.82rem !important;
             line-height: 1.2 !important;
             height: 32px !important;
-        }
-        .wa-btn-link {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 32px;
-            height: 32px;
-            border-radius: 0.45rem;
-            border: 1px solid rgba(49, 51, 63, 0.2);
-            background-color: #25D366;
-            color: #ffffff !important;
-            text-decoration: none !important;
-            font-size: 0.95rem;
-            line-height: 1;
-            flex-shrink: 0;
-        }
-        .wa-btn-link:hover {
-            background-color: #1ebe5d;
-            border-color: #1ebe5d;
         }
         @media (max-width: 768px) {
             .block-container {
@@ -128,7 +104,7 @@ def format_izvoz_da_ne(val):
     return "Ne"
 
 
-def napravi_whatsapp_url(podaci, br_posla):
+def napravi_tekst_naloga(podaci, br_posla):
     dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
     datum_txt = dt_p.strftime("%d.%m.%Y.") if pd.notnull(dt_p) else "-"
     klijent_txt = format_par_naziv_mesto(podaci.get("Klijent"), podaci.get("Mesto_klijenta"))
@@ -151,11 +127,57 @@ def napravi_whatsapp_url(podaci, br_posla):
         f"Roba: {podaci.get('Roba') or '-'}",
         f"Izvoz: {izvoz_txt}",
     ])
-    if podaci.get("Napomena"):
-        linije.append(f"Napomena: {podaci.get('Napomena')}")
+    if podaci.get("Napomena") and str(podaci.get("Napomena")).strip() != "-":
+        linije.append(f"Napomena: {str(podaci.get('Napomena')).strip()}")
 
-    tekst = "\n".join(linije)
-    return "https://api.whatsapp.com/send?text=" + urllib.parse.quote(tekst)
+    return "\n".join(linije)
+
+
+def dugme_kopiraj_u_memoriju(tekst_za_kopiranje, kljuc="kopiraj"):
+    siguran_kljuc = re.sub(r"[^a-zA-Z0-9_]", "_", str(kljuc))
+    tekst_json = json.dumps(tekst_za_kopiranje or "", ensure_ascii=False)
+    html_kod = f"""
+    <div style="display:inline-flex; align-items:center; gap:5px; font-family:sans-serif;">
+        <button id="btn_{siguran_kljuc}" type="button" onclick="kopirajTekst_{siguran_kljuc}()"
+            title="Kopiraj tekst naloga u memoriju"
+            style="display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px;
+                   border-radius:0.45rem; border:1px solid rgba(49, 51, 63, 0.2);
+                   background-color:#ffffff; color:#111111; font-size:0.95rem;
+                   line-height:1; cursor:pointer; padding:0; flex-shrink:0;">
+            📋
+        </button>
+        <span id="msg_{siguran_kljuc}" style="font-size:11px; color:#1f7a3e; font-weight:600; white-space:nowrap;"></span>
+    </div>
+    <script>
+    function kopirajTekst_{siguran_kljuc}() {{
+        const tekst = {tekst_json};
+        const msg = document.getElementById("msg_{siguran_kljuc}");
+        const pokaziPotvrdu = () => {{
+            if (msg) {{
+                msg.textContent = "Kopirano";
+                setTimeout(() => {{ msg.textContent = ""; }}, 1800);
+            }}
+        }};
+        if (navigator.clipboard && window.isSecureContext) {{
+            navigator.clipboard.writeText(tekst).then(pokaziPotvrdu).catch(() => fallbackKopiraj(tekst, pokaziPotvrdu));
+        }} else {{
+            fallbackKopiraj(tekst, pokaziPotvrdu);
+        }}
+        function fallbackKopiraj(str, cb) {{
+            const ta = document.createElement("textarea");
+            ta.value = str;
+            ta.style.position = "fixed";
+            ta.style.left = "-9999px";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            try {{ document.execCommand("copy"); cb(); }} catch (e) {{}}
+            document.body.removeChild(ta);
+        }}
+    }}
+    </script>
+    """
+    components.html(html_kod, height=36)
 
 
 def generisi_sledeci_broj_posla(df_brojevi, datum_naloga):
@@ -304,49 +326,67 @@ def pronadji_duplikat_naloga(df_brojevi, novi_podaci):
     return None
 
 
-def prikazi_izgled_naloga(podaci, za_kreiranje=False):
+def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
+    br_posla = val_str(podaci, "Br_posla")
+    dt_val = pd.to_datetime(podaci.get("Datum") if hasattr(podaci, "get") else (podaci["Datum"] if "Datum" in podaci else None), errors="coerce")
+    datum_str = dt_val.strftime("%d.%m.%Y.") if pd.notnull(dt_val) else "-"
+    inspektor = val_str(podaci, "Inspektor")
+    vrsta_posla = val_str(podaci, "Vrsta_posla")
+    vrsta_robe = val_str(podaci, "Vrsta_robe")
+    roba = val_str(podaci, "Roba")
+
+    klijent = val_str(podaci, "Klijent", "")
+    mesto_kl = val_str(podaci, "Mesto_klijenta", "")
+    klijent_1_pun = f"{klijent} ({mesto_kl})" if (klijent and mesto_kl) else (klijent or "-")
+
+    klijent_2 = val_str(podaci, "Klijent_2", "")
+    mesto_kl_2 = val_str(podaci, "Mesto_klijenta_2", "")
+    klijent_2_pun = f"{klijent_2} ({mesto_kl_2})" if (klijent_2 and mesto_kl_2) else klijent_2
+    klijent_prikaz = f"**{klijent_1_pun}**<br>**{klijent_2_pun}**" if klijent_2_pun else f"**{klijent_1_pun}**"
+
+    mesto_kontrole = val_str(podaci, "Mesto_kontrole", "")
+    mesto = val_str(podaci, "Mesto", "")
+    mesto_kontrole_pun = f"{mesto_kontrole} ({mesto})" if (mesto_kontrole and mesto) else (mesto_kontrole or mesto or "-")
+
+    status_naloga = val_str(podaci, "Status_naloga", "Otvoren")
+    izvoz = val_str(podaci, "Izvoz", "")
+    napomena = val_str(podaci, "Napomena", "")
+
+    tekst_kop = napravi_tekst_naloga(
+        {
+            "Datum": dt_val if pd.notnull(dt_val) else None,
+            "Klijent": klijent,
+            "Mesto_klijenta": mesto_kl,
+            "Klijent_2": klijent_2,
+            "Mesto_klijenta_2": mesto_kl_2,
+            "Mesto_kontrole": mesto_kontrole,
+            "Mesto": mesto,
+            "Vrsta_posla": vrsta_posla if vrsta_posla != "-" else "",
+            "Vrsta_robe": vrsta_robe if vrsta_robe != "-" else "",
+            "Roba": roba if roba != "-" else "",
+            "Izvoz": izvoz,
+            "Napomena": napomena if napomena != "-" else "",
+        },
+        br_posla,
+    )
+
     with st.container(border=True):
-            cols = (
-                st.columns([1.1, 0.95, 2.2, 1.5, 1.4, 1.55, 1.0, 1.45])
-                if is_admin
-                else st.columns([1.2, 1.0, 2.35, 1.6, 1.55, 1.65, 1.05, 0.55])
-            )
-            cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
-            cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
-            cols[2].markdown(f"**Klijent:**<br>{klijent_prikaz}", unsafe_allow_html=True)
-            cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
-            cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
-            cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole_pun}", unsafe_allow_html=True)
-            cols[6].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
+        cols = st.columns([1.2, 1.0, 2.2, 1.5, 1.45, 1.4, 1.05, 0.75])
+        cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
+        cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
+        cols[2].markdown(f"**Klijent:**<br>{klijent_prikaz}", unsafe_allow_html=True)
+        cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
+        cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
+        cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole_pun}", unsafe_allow_html=True)
+        cols[6].markdown(f"**Status:**<br>{status_naloga}", unsafe_allow_html=True)
+        with cols[7]:
+            st.markdown("<div style='margin-top: 4px;'></div>", unsafe_allow_html=True)
+            dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
 
-            if is_admin:
-                with cols[7]:
-                    st.markdown('<div class="akcije-grupa">', unsafe_allow_html=True)
-                    if st.checkbox("Selektuj", key=f"sel_bp_{bp_id}", label_visibility="collapsed"):
-                        selektovani_ids.append(bp_id)
-                    if st.button("Izmeni", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
-                        st.session_state["edit_bp_id"] = bp_id
-                        st.session_state["prikazi_formu_bp"] = True
-                        st.session_state["nacrt_novi_nalog"] = None
-                        st.session_state["postojeći_duplikat_nalog"] = None
-                        st.session_state["whatsapp_poslat_link"] = None
-                        st.rerun()
-                    st.markdown(
-                        f"<a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
-                        unsafe_allow_html=True,
-                    )
-            else:
-                with cols[7]:
-                    st.markdown(
-                        f"<div class='akcije-grupa'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
-                        unsafe_allow_html=True,
-                    )
-
-            detalji = [f"👤 Inspektor: {inspektor}", f"🚢 Izvoz: {format_izvoz_da_ne(izvoz)}"]
-            if napomena and napomena != "-":
-                detalji.append(f"📝 Napomena: {napomena}")
-
-            st.caption("  |  ".join(detalji))
+        detalji = [f"👤 Inspektor: {inspektor}", f"🚢 Izvoz: {format_izvoz_da_ne(izvoz)}"]
+        if napomena and napomena != "-":
+            detalji.append(f"📝 Napomena: {napomena}")
+        st.caption("  |  ".join(detalji))
 
 
 def upisi_novi_nalog_u_bazu(nacrt):
@@ -423,18 +463,8 @@ if is_admin:
         st.session_state["nacrt_novi_nalog"] = None
     if "postojeći_duplikat_nalog" not in st.session_state:
         st.session_state["postojeći_duplikat_nalog"] = None
-    if "whatsapp_poslat_link" not in st.session_state:
-        st.session_state["whatsapp_poslat_link"] = None
     if "grupni_status_upit" not in st.session_state:
         st.session_state["grupni_status_upit"] = False
-
-    if st.session_state["whatsapp_poslat_link"] is not None:
-        wa_info = st.session_state["whatsapp_poslat_link"]
-        st.success(f"✅ Nalog {wa_info['br']} je sačuvan u bazi.")
-        st.link_button("📲 Otvori WhatsApp poruku", wa_info["url"], type="primary")
-        if st.button("Zatvori", key="btn_zatvori_wa_link"):
-            st.session_state["whatsapp_poslat_link"] = None
-            st.rerun()
 
     edit_id = st.session_state["edit_bp_id"]
     stari = None
@@ -447,7 +477,6 @@ if is_admin:
     ima_ekran_potvrde_ili_duplikata = (
         st.session_state["nacrt_novi_nalog"] is not None
         or st.session_state["postojeći_duplikat_nalog"] is not None
-        or st.session_state["whatsapp_poslat_link"] is not None
     )
 
     if not je_novi_unos and not ima_ekran_potvrde_ili_duplikata:
@@ -456,7 +485,6 @@ if is_admin:
             st.session_state["edit_bp_id"] = None
             st.session_state["nacrt_novi_nalog"] = None
             st.session_state["postojeći_duplikat_nalog"] = None
-            st.session_state["whatsapp_poslat_link"] = None
             st.session_state["prikazi_formu_bp"] = True
             st.rerun()
 
@@ -464,7 +492,7 @@ if is_admin:
         dupl = st.session_state["postojeći_duplikat_nalog"]
         br_post = dupl.get("Br_posla", "-")
         st.error(f"Nalog već zaveden pod brojem {br_post}")
-        prikazi_izgled_naloga(dupl, za_kreiranje=False)
+        prikazi_izgled_naloga(dupl, kljuc_prefiks=f"dupl_{br_post}")
         if st.button("Zatvori", type="primary", key="btn_zatvori_duplikat"):
             st.session_state["postojeći_duplikat_nalog"] = None
             st.session_state["prikazi_formu_bp"] = False
@@ -474,9 +502,9 @@ if is_admin:
         nacrt = st.session_state["nacrt_novi_nalog"]
         br_novi = nacrt.get("Br_posla", "-")
         st.success(f"Nalog je uspešno kreiran pod brojem {br_novi}")
-        prikazi_izgled_naloga(nacrt, za_kreiranje=True)
+        prikazi_izgled_naloga(nacrt, kljuc_prefiks=f"nacrt_{br_novi}")
 
-        b_otk, b_sac, b_sac_pos = st.columns(3)
+        b_otk, b_sac = st.columns(2)
         if b_otk.button("Otkaži", use_container_width=True, key="btn_otkazi_nacrt"):
             st.session_state["nacrt_novi_nalog"] = None
             st.session_state["prikazi_formu_bp"] = False
@@ -508,35 +536,6 @@ if is_admin:
                 st.session_state["nacrt_novi_nalog"] = None
                 st.session_state["prikazi_formu_bp"] = False
                 st.success(f"✅ Nalog {konacni_br} je uspešno sačuvan u bazi!")
-                st.rerun()
-
-        if b_sac_pos.button("Sačuvaj i pošalji", use_container_width=True, key="btn_potvrdi_sacuvaj_i_posalji"):
-            ok, konacni_br, dupl_provera = upisi_novi_nalog_u_bazu(nacrt)
-            if dupl_provera is not None:
-                st.session_state["nacrt_novi_nalog"] = None
-                st.session_state["postojeći_duplikat_nalog"] = {
-                    "Br_posla": val_str(dupl_provera, "Br_posla"),
-                    "Datum": dupl_provera.get("Datum"),
-                    "Status_naloga": val_str(dupl_provera, "Status_naloga"),
-                    "Inspektor": val_str(dupl_provera, "Inspektor", ""),
-                    "Vrsta_posla": val_str(dupl_provera, "Vrsta_posla", ""),
-                    "Vrsta_robe": val_str(dupl_provera, "Vrsta_robe", ""),
-                    "Roba": val_str(dupl_provera, "Roba", ""),
-                    "Klijent": val_str(dupl_provera, "Klijent", ""),
-                    "Mesto_klijenta": val_str(dupl_provera, "Mesto_klijenta", ""),
-                    "Klijent_2": val_str(dupl_provera, "Klijent_2", ""),
-                    "Mesto_klijenta_2": val_str(dupl_provera, "Mesto_klijenta_2", ""),
-                    "Mesto_kontrole": val_str(dupl_provera, "Mesto_kontrole", ""),
-                    "Mesto": val_str(dupl_provera, "Mesto", ""),
-                    "Izvoz": val_str(dupl_provera, "Izvoz", ""),
-                    "Napomena": val_str(dupl_provera, "Napomena", ""),
-                }
-                st.rerun()
-            if ok:
-                wa_url = napravi_whatsapp_url(nacrt, konacni_br)
-                st.session_state["nacrt_novi_nalog"] = None
-                st.session_state["prikazi_formu_bp"] = False
-                st.session_state["whatsapp_poslat_link"] = {"br": konacni_br, "url": wa_url}
                 st.rerun()
 
     elif st.session_state["prikazi_formu_bp"]:
@@ -706,7 +705,6 @@ if is_admin:
                 st.session_state["edit_bp_id"] = None
                 st.session_state["nacrt_novi_nalog"] = None
                 st.session_state["postojeći_duplikat_nalog"] = None
-                st.session_state["whatsapp_poslat_link"] = None
                 st.rerun()
 
             if obrisi_bp:
@@ -928,7 +926,7 @@ else:
         else:
             status_prikaz = status_naloga
 
-        wa_url_red = napravi_whatsapp_url(
+        tekst_kop_red = napravi_tekst_naloga(
             {
                 "Datum": red.get("Datum") if "Datum" in red else None,
                 "Klijent": klijent,
@@ -948,9 +946,9 @@ else:
 
         with st.container(border=True):
             cols = (
-                st.columns([1.2, 1.0, 2.2, 1.5, 1.45, 1.4, 0.95, 0.35, 1.2])
+                st.columns([1.2, 1.0, 2.2, 1.5, 1.45, 1.4, 0.95, 0.35, 1.35])
                 if is_admin
-                else st.columns([1.25, 1.05, 2.35, 1.65, 1.65, 1.45, 1.05, 0.45])
+                else st.columns([1.25, 1.05, 2.35, 1.65, 1.65, 1.45, 1.05, 0.8])
             )
             cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
             cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
@@ -967,7 +965,8 @@ else:
                         selektovani_ids.append(bp_id)
 
                 with cols[8]:
-                    ak_c1, ak_c2 = st.columns([1.45, 0.65])
+                    st.markdown('<div class="akcije-grupa">', unsafe_allow_html=True)
+                    ak_c1, ak_c2 = st.columns([1.35, 0.95])
                     with ak_c1:
                         st.markdown("<div style='margin-top: 2px;'></div>", unsafe_allow_html=True)
                         if st.button("Izmeni", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog", use_container_width=True):
@@ -975,19 +974,15 @@ else:
                             st.session_state["prikazi_formu_bp"] = True
                             st.session_state["nacrt_novi_nalog"] = None
                             st.session_state["postojeći_duplikat_nalog"] = None
-                            st.session_state["whatsapp_poslat_link"] = None
                             st.rerun()
                     with ak_c2:
-                        st.markdown(
-                            f"<div style='margin-top: 2px;'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
-                            unsafe_allow_html=True,
-                        )
+                        st.markdown("<div style='margin-top: 2px;'></div>", unsafe_allow_html=True)
+                        dugme_kopiraj_u_memoriju(tekst_kop_red, kljuc=f"red_{bp_id}")
+                    st.markdown('</div>', unsafe_allow_html=True)
             else:
                 with cols[7]:
-                    st.markdown(
-                        f"<div style='margin-top: 6px; text-align: right;'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
-                        unsafe_allow_html=True,
-                    )
+                    st.markdown("<div style='margin-top: 6px; text-align: right;'></div>", unsafe_allow_html=True)
+                    dugme_kopiraj_u_memoriju(tekst_kop_red, kljuc=f"red_kor_{bp_id}")
 
             detalji = [f"👤 Inspektor: {inspektor}"]
             if izvoz:
