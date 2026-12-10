@@ -11,18 +11,42 @@ st.set_page_config(page_title="Brojevi posla - BV Sistem", layout="wide")
 st.markdown("""
     <style>
         [data-testid="stSidebarNav"] ul { display: none; }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            padding: 0.55rem 0.85rem !important;
+            margin-bottom: 0.45rem !important;
+            border-radius: 10px !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] p {
+            margin-bottom: 0.1rem !important;
+            line-height: 1.25 !important;
+            font-size: 0.9rem !important;
+        }
+        .akcije-grupa {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .akcije-grupa .stButton > button {
+            white-space: nowrap !important;
+            min-width: fit-content !important;
+            padding: 0.25rem 0.65rem !important;
+            font-size: 0.82rem !important;
+            line-height: 1.2 !important;
+            height: 32px !important;
+        }
         .wa-btn-link {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 38px;
-            height: 38px;
-            border-radius: 0.5rem;
+            width: 32px;
+            height: 32px;
+            border-radius: 0.45rem;
             border: 1px solid rgba(49, 51, 63, 0.2);
             background-color: #25D366;
             color: #ffffff !important;
             text-decoration: none !important;
-            font-size: 1.05rem;
+            font-size: 0.95rem;
             line-height: 1;
             flex-shrink: 0;
         }
@@ -43,11 +67,6 @@ st.markdown("""
                 padding-left: 0.45rem !important;
                 padding-right: 0.45rem !important;
                 font-size: 0.85rem !important;
-            }
-            .wa-btn-link {
-                width: 34px;
-                height: 34px;
-                font-size: 0.95rem;
             }
         }
     </style>
@@ -287,46 +306,47 @@ def pronadji_duplikat_naloga(df_brojevi, novi_podaci):
 
 def prikazi_izgled_naloga(podaci, za_kreiranje=False):
     with st.container(border=True):
-        if za_kreiranje:
-            c1, c2 = st.columns(2)
-            c1.markdown(f"**Broj posla:** {podaci.get('Br_posla', '-')}")
-            dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
-            c2.markdown(f"**Datum:** {dt_p.strftime('%d.%m.%Y.') if pd.notnull(dt_p) else '-'}")
-        else:
-            c1, c2, c3 = st.columns(3)
-            c1.markdown(f"**Broj posla:** {podaci.get('Br_posla', '-')}")
-            dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
-            c2.markdown(f"**Datum:** {dt_p.strftime('%d.%m.%Y.') if pd.notnull(dt_p) else '-'}")
-            c3.markdown(f"**Status naloga:** {podaci.get('Status_naloga', 'Otvoren')}")
+            cols = (
+                st.columns([1.1, 0.95, 2.2, 1.5, 1.4, 1.55, 1.0, 1.45])
+                if is_admin
+                else st.columns([1.2, 1.0, 2.35, 1.6, 1.55, 1.65, 1.05, 0.55])
+            )
+            cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
+            cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
+            cols[2].markdown(f"**Klijent:**<br>{klijent_prikaz}", unsafe_allow_html=True)
+            cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
+            cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
+            cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole_pun}", unsafe_allow_html=True)
+            cols[6].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
 
-        ima_k2 = bool(podaci.get("Klijent_2") or podaci.get("Mesto_klijenta_2"))
-        if za_kreiranje:
-            ck1, ck2 = st.columns(2)
-            ck1.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
-            if ima_k2:
-                k2_opis = format_par_naziv_mesto(podaci.get("Klijent_2"), podaci.get("Mesto_klijenta_2"))
-                ck2.markdown(f"**Dupla nominacija:** Da — {k2_opis}")
+            if is_admin:
+                with cols[7]:
+                    st.markdown('<div class="akcije-grupa">', unsafe_allow_html=True)
+                    if st.checkbox("Selektuj", key=f"sel_bp_{bp_id}", label_visibility="collapsed"):
+                        selektovani_ids.append(bp_id)
+                    if st.button("Izmeni", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
+                        st.session_state["edit_bp_id"] = bp_id
+                        st.session_state["prikazi_formu_bp"] = True
+                        st.session_state["nacrt_novi_nalog"] = None
+                        st.session_state["postojeći_duplikat_nalog"] = None
+                        st.session_state["whatsapp_poslat_link"] = None
+                        st.rerun()
+                    st.markdown(
+                        f"<a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
+                        unsafe_allow_html=True,
+                    )
             else:
-                ck2.markdown("**Dupla nominacija:** Ne")
-        else:
-            if ima_k2:
-                ck1, ck2 = st.columns(2)
-                ck1.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
-                ck2.markdown(f"**Klijent 2:** {format_par_naziv_mesto(podaci.get('Klijent_2'), podaci.get('Mesto_klijenta_2'))}")
-            else:
-                st.markdown(f"**Klijent:** {format_par_naziv_mesto(podaci.get('Klijent'), podaci.get('Mesto_klijenta'))}")
+                with cols[7]:
+                    st.markdown(
+                        f"<div class='akcije-grupa'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
+                        unsafe_allow_html=True,
+                    )
 
-        c_mk, c_vp = st.columns(2)
-        c_mk.markdown(f"**Mesto kontrole:** {format_par_naziv_mesto(podaci.get('Mesto_kontrole'), podaci.get('Mesto'))}")
-        c_vp.markdown(f"**Vrsta posla:** {podaci.get('Vrsta_posla') or '-'}")
+            detalji = [f"👤 Inspektor: {inspektor}", f"🚢 Izvoz: {format_izvoz_da_ne(izvoz)}"]
+            if napomena and napomena != "-":
+                detalji.append(f"📝 Napomena: {napomena}")
 
-        c_vr, c_rb, c_iz = st.columns(3)
-        c_vr.markdown(f"**Vrsta robe:** {podaci.get('Vrsta_robe') or '-'}")
-        c_rb.markdown(f"**Roba:** {podaci.get('Roba') or '-'}")
-        c_iz.markdown(f"**Izvoz:** {format_izvoz_da_ne(podaci.get('Izvoz'))}")
-
-        if podaci.get("Napomena"):
-            st.caption(f"📝 Napomena: {podaci.get('Napomena')}")
+            st.caption("  |  ".join(detalji))
 
 
 def upisi_novi_nalog_u_bazu(nacrt):
