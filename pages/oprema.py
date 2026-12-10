@@ -37,9 +37,12 @@ try:
     FONT_NAME = 'Serbian'
 except Exception:
     FONT_NAME = 'Helvetica'
+
 APARATI_DRIVE_FOLDER_ID = os.getenv("APARATI_DRIVE_FOLDER_ID", "1dF6A0W4C2hLkhGd9IG310yI0HF2tXbDk")
 GLAVNI_DRIVE_FOLDER_ID = os.getenv("GLAVNI_DRIVE_FOLDER_ID", "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P")
 SCOPES = ["https://www." + "googleapis." + "com/auth/drive"]
+
+
 def get_drive_service():
     token_json_str = os.getenv("GOOGLE_TOKEN_JSON", "").strip()
     if not token_json_str:
@@ -49,6 +52,8 @@ def get_drive_service():
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     return build("drive", "v3", credentials=creds)
+
+
 def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
     service = get_drive_service()
     if not service:
@@ -66,10 +71,12 @@ def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
         meta = {"name": naziv_foldera, "mimeType": "application/vnd.google-apps.folder", "parents": [APARATI_DRIVE_FOLDER_ID]}
         novi = service.files().create(body=meta, fields="id, webViewLink").execute()
         folder_id, folder_link = novi.get("id"), novi.get("webViewLink")
+        service.permissions().create(fileId=folder_id, body={"type": "anyone", "role": "reader"}).execute()
 
     media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getvalue()), mimetype=uploaded_file.type or "application/octet-stream", resumable=False)
     service.files().create(body={"name": novo_ime_fajla, "parents": [folder_id]}, media_body=media, fields="id").execute()
     return folder_link, None
+
 
 def otpremi_uputstvo_na_drive(uploaded_file, novo_ime_fajla):
     service = get_drive_service()
@@ -100,6 +107,7 @@ def ocisti_naziv(tekst):
         tekst = str(tekst).replace(k, v)
     return re.sub(r"[^A-Za-z0-9_-]+", "_", tekst.strip()).strip("_") or "Oprema"
 
+
 def izracunaj_rok_vazenja(datum_pocetka, period_provere):
     tekst = str(period_provere or "").lower().strip()
     m = re.search(r"(\d+)", tekst)
@@ -110,6 +118,8 @@ def izracunaj_rok_vazenja(datum_pocetka, period_provere):
     novi_mes = ukupno_meseci % 12 + 1
     novi_dan = min(datum_pocetka.day, max(calendar.monthrange(nova_god, novi_mes)))
     return datetime(nova_god, novi_mes, novi_dan).date()
+
+
 def dobij_grad_iz_gps(gps_str):
     if not gps_str or "," not in str(gps_str):
         return None
@@ -123,6 +133,7 @@ def dobij_grad_iz_gps(gps_str):
     except Exception:
         return None
 
+
 def apply_styling(df_st):
     if 'vazi_do' not in df_st.columns:
         return df_st
@@ -130,6 +141,7 @@ def apply_styling(df_st):
         lambda v: "background-color: #ff4b4b; color: white" if pd.notnull(v) and pd.to_datetime(v).date() < datetime.now().date() else "",
         subset=['vazi_do']
     )
+
 
 def bez_kvacica(tekst):
     if tekst is None:
@@ -141,6 +153,7 @@ def bez_kvacica(tekst):
     for k, v in zamene.items():
         s = s.replace(k, v)
     return s
+
 
 def postavi_vrednost_pored(ws, trazeni_tekst, vrednost, pomak_kolona=1, pomak_red=0):
     val = str(vrednost).strip() if vrednost is not None and str(vrednost).strip() not in ["", "None", "nan", "NaT"] else "N/P"
@@ -157,6 +170,7 @@ def postavi_vrednost_pored(ws, trazeni_tekst, vrednost, pomak_kolona=1, pomak_re
                 ws.cell(row=ciljni_red, column=ciljna_kol).value = val
                 return
 
+
 def kopiraj_stil_reda(ws, izvor_red, ciljni_red, max_kol=7):
     ws.row_dimensions[ciljni_red].height = ws.row_dimensions[izvor_red].height
     for col in range(1, max_kol + 1):
@@ -169,6 +183,7 @@ def kopiraj_stil_reda(ws, izvor_red, ciljni_red, max_kol=7):
             cilj.alignment = copy(izvor.alignment)
             cilj.number_format = izvor.number_format
 
+
 def upisi_u_celiju(ws, red, kol, vrednost):
     for opseg in list(ws.merged_cells.ranges):
         if (opseg.min_row <= red <= opseg.max_row) and (opseg.min_col <= kol <= opseg.max_col):
@@ -176,10 +191,12 @@ def upisi_u_celiju(ws, red, kol, vrednost):
             break
     ws.cell(row=red, column=kol).value = vrednost
 
+
 def otkloni_spojene_u_redu(ws, red):
     for opseg in list(ws.merged_cells.ranges):
         if opseg.min_row <= red <= opseg.max_row:
             ws.unmerge_cells(str(opseg))
+
 
 def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
@@ -192,25 +209,24 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     wb = openpyxl.load_workbook(putanja_sablon)
     ws = wb.active
 
-    upisi_u_celiju(ws, 3, 6, v("inventarni_broj"))       # F3
-    upisi_u_celiju(ws, 6, 3, v("vrsta_opreme"))          # C6
-    upisi_u_celiju(ws, 7, 3, v("proizvodjac"))           # C7
-    upisi_u_celiju(ws, 8, 3, v("naziv_proizvodjac"))     # C8
-    upisi_u_celiju(ws, 6, 6, v("upotreba_od"))           # F6
-    upisi_u_celiju(ws, 7, 6, v("seriski_broj"))          # F7
-    upisi_u_celiju(ws, 8, 6, v("godina_proizvodnje"))    # F8
+    upisi_u_celiju(ws, 3, 6, v("inventarni_broj"))
+    upisi_u_celiju(ws, 6, 3, v("vrsta_opreme"))
+    upisi_u_celiju(ws, 7, 3, v("proizvodjac"))
+    upisi_u_celiju(ws, 8, 3, v("naziv_proizvodjac"))
+    upisi_u_celiju(ws, 6, 6, v("upotreba_od"))
+    upisi_u_celiju(ws, 7, 6, v("seriski_broj"))
+    upisi_u_celiju(ws, 8, 6, v("godina_proizvodnje"))
 
-    upisi_u_celiju(ws, 11, 3, v("opseg_merenja"))        # C11
-    upisi_u_celiju(ws, 12, 3, v("klasa_tacnosti"))       # C12
+    upisi_u_celiju(ws, 11, 3, v("opseg_merenja"))
+    upisi_u_celiju(ws, 12, 3, v("klasa_tacnosti"))
     podeok_tekst = v("podeok") if v("podeok") != "N/P" else v("preciznost")
-    upisi_u_celiju(ws, 11, 6, podeok_tekst)              # F11
-    upisi_u_celiju(ws, 12, 6, v("uputstvo"))             # F12
+    upisi_u_celiju(ws, 11, 6, podeok_tekst)
+    upisi_u_celiju(ws, 12, 6, v("uputstvo"))
 
     period = ins.get("period_provere")
     interval_tekst = f"Interval: {period} god." if period and str(period) not in ["None", "nan", ""] else "Interval: 1 god."
-    upisi_u_celiju(ws, 15, 3, interval_tekst)            # C15
+    upisi_u_celiju(ws, 15, 3, interval_tekst)
 
-        # Merni opsezi (Kulture) - red 21
     prvi_red_k = 21
     otkloni_spojene_u_redu(ws, prvi_red_k)
     dodato_redova_k = 0
@@ -235,7 +251,6 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
         upisi_u_celiju(ws, prvi_red_k, 2, "N/P")
         upisi_u_celiju(ws, prvi_red_k, 3, "N/P")
 
-    # Evidencija - red 25 + dodati redovi kultura
     prvi_red_e = 25 + dodato_redova_k
     otkloni_spojene_u_redu(ws, prvi_red_e)
 
@@ -264,10 +279,10 @@ def generisi_excel_karton(ins, df_s, df_e, df_b, df_k):
     else:
         upisi_u_celiju(ws, prvi_red_e, 1, "N/P")
 
-
     izlaz = io.BytesIO()
     wb.save(izlaz)
     return izlaz.getvalue()
+
 
 def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
@@ -324,6 +339,7 @@ def generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k):
         </table>
     </div>
     """
+
 
 def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     def v(kljuc):
@@ -430,6 +446,20 @@ def generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k):
     return buffer.getvalue()
 
 
+def nadji_link_dokumenta(red, ins=None):
+    for kol in ["link_dokumenta", "drive_link", "link", "url", "putanja_dokumenta"]:
+        if kol in red and pd.notna(red[kol]):
+            val = str(red[kol]).strip()
+            if val and val.lower() not in ["none", "nan", "nat", "-"]:
+                return val
+    naz_dok = red.get("naziv_dokumenta") if "naziv_dokumenta" in red else None
+    if naz_dok and pd.notna(naz_dok) and str(naz_dok).strip() not in ["", "None", "nan", "NaT", "-"]:
+        putanja_f = ins.get("putanja_folder") if ins else None
+        if putanja_f and str(putanja_f).strip() not in ["", "None", "nan", "NaT"]:
+            return str(putanja_f).strip()
+    return None
+
+
 nivo = proveri_pristup(NIVO_SARADNIK)
 is_admin = nivo >= NIVO_ADMIN_NAJVISI
 ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
@@ -441,15 +471,12 @@ st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
     st.switch_page("pages/pocetna.py")
 
-
 if st.sidebar.button("🗺️ Otvori Mapu", use_container_width=True):
     st.switch_page("pages/mapa_opreme.py")
 
-# 2. Mali razmak pa Inventarski broj
 st.sidebar.markdown("<div style='margin-top: 35px;'></div>", unsafe_allow_html=True)
 izabrani_broj = st.sidebar.text_input("🔢 Inventarski br. (za KARTON):", "").strip()
 
-# 3. Malo veći razmak pa Admin opcije (Izbor tabele i Uvoz Excela)
 tabela_opcije = {
     "Glavna Oprema": "oprema",
     "Istorija Servisa": "istorija_servisa",
@@ -469,7 +496,7 @@ if is_admin:
         with pd.ExcelWriter(excel_buffer, engine="xlsxwriter") as writer:
             df_export.to_excel(writer, index=False, sheet_name=izabrana_tabela[:31])
         st.sidebar.download_button(
-            label=f"📥 Izvezi celu tabelu (.xlsx)",
+            label="📥 Izvezi celu tabelu (.xlsx)",
             data=excel_buffer.getvalue(),
             file_name=f"{izabrana_tabela}_{datetime.now().strftime('%Y-%m-%d')}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -489,6 +516,7 @@ if is_admin:
             conn.commit(); conn.close(); st.sidebar.success("Podaci osveženi!"); st.rerun()
         except Exception as e:
             st.sidebar.error(f"Greška: {e}")
+
 try:
     if izabrana_tabela == "oprema":
         upit_oprema = (
@@ -502,7 +530,7 @@ try:
             df.columns = [c.strip().lower() for c in df.columns]
             df['vazi_do'] = pd.to_datetime(df['max_vazi_do'], errors='coerce').dt.date
             df.loc[df['vazi_do'] == datetime(1900, 1, 1).date(), 'vazi_do'] = pd.NaT
-            
+
             if 'vrsta_opreme' in df.columns:
                 vrste = ["SVE", "⚠️ ISTEKLO BAŽDARENJE"] + sorted(df['vrsta_opreme'].dropna().unique().tolist())
                 izabrana_vrsta = st.selectbox("📁 Filtriraj po vrsti aparata:", vrste)
@@ -519,6 +547,7 @@ try:
                 df_prikaz = df_prikaz[df_prikaz.astype(str).apply(lambda x: x.str.lower().str.contains(pretraga)).any(axis=1)]
 
             st.dataframe(apply_styling(df_prikaz), use_container_width=True, hide_index=True)
+
             if is_admin:
                 for klj in ["prikazi_dodaj_ap", "prikazi_izmeni_ap"]:
                     if klj not in st.session_state:
@@ -557,7 +586,6 @@ try:
                         n_status = c_d2.selectbox("Status:", ["U radu", "Neispravno", "Na servisu"])
                         n_napomena = st.text_input("Napomena:")
 
-
                         col_sub1, col_sub2 = st.columns(2)
                         sacuvaj_novi = col_sub1.form_submit_button("💾 Sačuvaj novi aparat", type="primary", use_container_width=True)
                         otkazi_novi = col_sub2.form_submit_button("❌ Otkaži", use_container_width=True)
@@ -578,8 +606,6 @@ try:
                                     st.session_state["prikazi_dodaj_ap"] = False
                                     st.success(f"Aparat {n_inv} uspešno dodat!")
                                     st.rerun()
-
-
 
                 if st.session_state["prikazi_izmeni_ap"]:
                     svi_ap_lista = df_raw.to_dict(orient="records")
@@ -614,7 +640,6 @@ try:
                         e_status = c_h2.selectbox("Status:", statusi, index=statusi.index(tren_st))
                         e_napomena = st.text_input("Napomena:", value=str(stari.get("napomena") or ""))
 
-                      
                         potvrdi_brisanje_ap = st.checkbox(f"⚠️ Potvrđujem trajno brisanje aparata {stari.get('inventarni_broj')} iz baze")
                         col_ed1, col_ed2, col_ed3 = st.columns(3)
                         sacuvaj_izmenu = col_ed1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
@@ -645,10 +670,6 @@ try:
                                 st.success(f"Izmene za aparat {e_inv} su sačuvane!")
                                 st.rerun()
 
-
-                        
-
-
     else:
         df_raw = run_query(f"SELECT * FROM {izabrana_tabela}")
         if not df_raw.empty:
@@ -657,6 +678,7 @@ try:
             if pretraga:
                 df_prikaz = df_prikaz[df_prikaz.astype(str).apply(lambda x: x.str.lower().str.contains(pretraga)).any(axis=1)]
             st.dataframe(apply_styling(df_prikaz), use_container_width=True, hide_index=True)
+
     if izabrani_broj:
         st.markdown("---")
         res = run_query("SELECT * FROM oprema WHERE inventarni_broj = %s", (izabrani_broj,))
@@ -677,91 +699,114 @@ try:
                 vrednost = ins.get(kljuc)
                 if vrednost and str(vrednost).strip() not in ['None', '', 'nan']:
                     cols_tech[i].success(f"**{naslov}:**\n\n{vrednost}")
-            col_d1, col_d2 = st.columns(2)
-            with col_d1:
-                putanja = ins.get('putanja_folder')
-                if putanja and str(putanja) != 'None':
-                    st.link_button("📂 OTVORI DRIVE FOLDER", putanja, type="primary", use_container_width=True)
-                else:
-                    st.link_button("🔍 PRETRAŽI DRIVE", f"https://google.com_{izabrani_broj}", use_container_width=True)
 
             kljuc_karton = f"prikazi_karton_{izabrani_broj}"
             if kljuc_karton not in st.session_state:
                 st.session_state[kljuc_karton] = False
 
-            with col_d2:
-                    if not st.session_state[kljuc_karton]:
-                        if st.button("🖨️ PRIPREMI MATIČNI KARTON", use_container_width=True):
-                            st.session_state[kljuc_karton] = True
-                            st.rerun()
+            df_s = run_query("SELECT * FROM istorija_servisa WHERE inventarni_broj = %s ORDER BY datum_servisa DESC", (izabrani_broj,))
+            df_e = run_query("SELECT * FROM istorija_etaloniranja WHERE inventarni_broj = %s ORDER BY datum_etaloniranja DESC", (izabrani_broj,))
+            df_b = run_query("SELECT * FROM istorija_bazdarenja WHERE inventarni_broj = %s ORDER BY datum_bazdarenja DESC", (izabrani_broj,))
+            df_k = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (ins.get('naziv_proizvodjac'),))
+
+            if is_admin:
+                col_d1, col_d2 = st.columns(2)
+                with col_d1:
+                    putanja = ins.get('putanja_folder')
+                    if putanja and str(putanja) != 'None':
+                        st.link_button("📂 OTVORI DRIVE FOLDER", putanja, type="primary", use_container_width=True)
                     else:
-                        df_s = run_query("SELECT * FROM istorija_servisa WHERE inventarni_broj = %s", (izabrani_broj,))
-                        df_e = run_query("SELECT * FROM istorija_etaloniranja WHERE inventarni_broj = %s", (izabrani_broj,))
-                        df_b = run_query("SELECT * FROM istorija_bazdarenja WHERE inventarni_broj = %s", (izabrani_broj,))
-                        df_k = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (ins.get('naziv_proizvodjac'),))
-    
-                        col_dl, col_chk = st.columns((3, 1))
-                        with col_chk:
-                            kao_pdf = st.checkbox("PDF", key=f"chk_pdf_{izabrani_broj}")
-                        with col_dl:
-                            if kao_pdf:
-                                pdf_bin = generisi_pdf_karton_v2(ins, df_s, df_e, df_b, df_k)
-                                st.download_button(
-                                    label="📥 PREUZMI U PDF-u",
-                                    data=pdf_bin,
-                                    file_name=f"Maticni_karton_{izabrani_broj}.pdf",
-                                    mime="application/pdf",
-                                    type="primary",
-                                    use_container_width=True
-                                )
-                            else:
-                                excel_bin = generisi_excel_karton(ins, df_s, df_e, df_b, df_k)
-                                st.download_button(
-                                    label="📥 PREUZMI U EXCELU",
-                                    data=excel_bin,
-                                    file_name=f"Maticni_karton_{izabrani_broj}.xlsx",
-                                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                    type="primary",
-                                    use_container_width=True
-                                )
+                        st.link_button("🔍 PRETRAŽI DRIVE", f"https://google.com_{izabrani_broj}", use_container_width=True)
 
-            if st.session_state[kljuc_karton]:
-                st.markdown(generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k), unsafe_allow_html=True)
+                with col_d2:
+                    if st.button("🖨️ PRIPREMI MATIČNI KARTON", use_container_width=True):
+                        st.session_state[kljuc_karton] = not st.session_state[kljuc_karton]
+                        st.rerun()
 
-
+                if st.session_state[kljuc_karton]:
+                    st.markdown(generisi_pregled_kartona_html(ins, df_s, df_e, df_b, df_k), unsafe_allow_html=True)
 
             t1, t2, t3, t4, t5 = st.tabs(["🔧 Servis", "🧪 Etaloniranje", "📐 Baždarenje", "🌿 Kulture", "📖 Uputstva"])
             konfig = [
-                (t1, "istorija_servisa", "datum_servisa", "Servis"),
-                (t2, "istorija_etaloniranja", "datum_etaloniranja", "Etaloniranje"),
-                (t3, "istorija_bazdarenja", "datum_bazdarenja", "Baždarenje"),
+                (t1, "istorija_servisa", "datum_servisa", "Servis", df_s),
+                (t2, "istorija_etaloniranja", "datum_etaloniranja", "Etaloniranje", df_e),
+                (t3, "istorija_bazdarenja", "datum_bazdarenja", "Baždarenje", df_b),
             ]
 
-            for tab, tab_ime, kol_dat, nasl in konfig:
+            for tab, tab_ime, kol_dat, nasl, df_h in konfig:
                 with tab:
-                    df_h = run_query(f"SELECT * FROM {tab_ime} WHERE inventarni_broj = %s ORDER BY {kol_dat} DESC", (izabrani_broj,))
-                    if not df_h.empty:
-                        df_h_prikaz = df_h.drop(columns=[c for c in ['id', 'inventarni_broj', 'link_dokumenta'] if c in df_h.columns])
-                        st.dataframe(apply_styling(df_h_prikaz), use_container_width=True, hide_index=True)
+                    kljuc_forma = f"prikazi_formu_{tab_ime}_{izabrani_broj}"
+                    kljuc_edit = f"prikazi_edit_{tab_ime}_{izabrani_broj}"
+                    kljuc_edit_id = f"edit_zapis_id_{tab_ime}_{izabrani_broj}"
+
+                    if kljuc_forma not in st.session_state:
+                        st.session_state[kljuc_forma] = False
+                    if kljuc_edit not in st.session_state:
+                        st.session_state[kljuc_edit] = False
+                    if kljuc_edit_id not in st.session_state:
+                        st.session_state[kljuc_edit_id] = None
+
+                    if df_h is not None and not df_h.empty:
+                        for idx_r, red_z in df_h.iterrows():
+                            z_id = red_z.get("id", idx_r)
+                            link_dok = nadji_link_dokumenta(red_z, ins)
+                            dat_raw = red_z.get(kol_dat)
+                            dat_p = pd.to_datetime(dat_raw, errors="coerce")
+                            dat_txt = dat_p.strftime("%Y-%m-%d") if pd.notnull(dat_p) else "-"
+
+                            if nasl == "Baždarenje":
+                                br_txt = str(red_z.get("broj_uverenja") or "-")
+                                vazi_raw = red_z.get("vazi_do")
+                                vazi_p = pd.to_datetime(vazi_raw, errors="coerce")
+                                vazi_txt = vazi_p.strftime("%Y-%m-%d") if pd.notnull(vazi_p) else "-"
+                                isteklo = pd.notnull(vazi_p) and vazi_p.date() < datetime.now().date()
+                                vazi_prikaz = f"<span style='background:#ff4b4b;color:white;padding:2px 6px;border-radius:4px;'>{vazi_txt}</span>" if isteklo else vazi_txt
+                                polja_kolone = [("Datum", dat_txt), ("Broj uverenja", br_txt), ("Važi do", vazi_prikaz)]
+                            elif nasl == "Etaloniranje":
+                                br_txt = str(red_z.get("broj_sertifikata") or "-")
+                                lab_txt = str(red_z.get("laboratorija") or "-")
+                                vazi_raw = red_z.get("vazi_do")
+                                vazi_p = pd.to_datetime(vazi_raw, errors="coerce")
+                                vazi_txt = vazi_p.strftime("%Y-%m-%d") if pd.notnull(vazi_p) else "-"
+                                polja_kolone = [("Datum", dat_txt), ("Broj sertifikata", br_txt), ("Laboratorija", lab_txt), ("Važi do", vazi_txt)]
+                            else:
+                                br_txt = str(red_z.get("broj_zapisnika") or "-")
+                                serv_txt = str(red_z.get("izvrsio_servis") or "-")
+                                opis_txt = str(red_z.get("opis_intervencije") or "-")
+                                polja_kolone = [("Datum", dat_txt), ("Broj zapisnika", br_txt), ("Serviser", serv_txt), ("Opis", opis_txt)]
+
+                            with st.container(border=True):
+                                sirine = [1.4] * len(polja_kolone) + ([1.9] if is_admin else [1.1])
+                                r_cols = st.columns(sirine)
+                                for i_p, (naz_k, val_k) in enumerate(polja_kolone):
+                                    r_cols[i_p].markdown(f"**{naz_k}:**<br>{val_k}", unsafe_allow_html=True)
+
+                                with r_cols[-1]:
+                                    if is_admin:
+                                        a_c1, a_c2 = st.columns(2)
+                                        with a_c1:
+                                            if link_dok:
+                                                st.link_button("📄 Dokument", link_dok, use_container_width=True)
+                                            else:
+                                                st.caption("-")
+                                        with a_c2:
+                                            if st.button("✏️ Izmeni", key=f"row_edit_{tab_ime}_{izabrani_broj}_{z_id}_{idx_r}", use_container_width=True):
+                                                st.session_state[kljuc_edit_id] = int(z_id) if pd.notnull(z_id) else idx_r
+                                                st.session_state[kljuc_edit] = True
+                                                st.session_state[kljuc_forma] = False
+                                                st.rerun()
+                                    else:
+                                        if link_dok:
+                                            st.link_button("📄 Dokument", link_dok, use_container_width=True)
+                                        else:
+                                            st.caption("-")
                     else:
                         st.info(f"Nema zabeleženih podataka za {nasl.lower()}.")
-                    if is_admin:
-                        kljuc_forma = f"prikazi_formu_{tab_ime}_{izabrani_broj}"
-                        kljuc_edit = f"prikazi_edit_{tab_ime}_{izabrani_broj}"
-                        for k_f in [kljuc_forma, kljuc_edit]:
-                            if k_f not in st.session_state:
-                                st.session_state[k_f] = False
 
-                        col_b1, col_b2 = st.columns(2)
-                        with col_b1:
-                            if st.button(f"➕ Ubaci novo {nasl}", key=f"btn_{tab_ime}_{izabrani_broj}", use_container_width=True):
-                                st.session_state[kljuc_forma] = not st.session_state[kljuc_forma]
-                                st.session_state[kljuc_edit] = False
-                        with col_b2:
-                            if not df_h.empty:
-                                if st.button(f"✏️ Izmeni zapis ({nasl})", key=f"btn_edit_{tab_ime}_{izabrani_broj}", use_container_width=True):
-                                    st.session_state[kljuc_edit] = not st.session_state[kljuc_edit]
-                                    st.session_state[kljuc_forma] = False
+                    if is_admin:
+                        if st.button(f"➕ Ubaci novo {nasl}", key=f"btn_{tab_ime}_{izabrani_broj}", use_container_width=True):
+                            st.session_state[kljuc_forma] = not st.session_state[kljuc_forma]
+                            st.session_state[kljuc_edit] = False
 
                         if st.session_state[kljuc_forma]:
                             with st.form(f"form_{tab_ime}_{izabrani_broj}"):
@@ -793,7 +838,6 @@ try:
                                     st.rerun()
 
                                 if sacuvaj_novi_z:
-
                                     naziv_fajla_db = None
                                     if prilozeni_fajl is not None:
                                         _, ekst = os.path.splitext(prilozeni_fajl.name)
@@ -834,16 +878,11 @@ try:
                                     st.session_state[kljuc_forma] = False
                                     st.success(f"{nasl} uspešno sačuvano!")
                                     st.rerun()
-                        if st.session_state[kljuc_edit] and not df_h.empty:
-                            zapisi_lista = df_h.to_dict(orient="records")
-                            mapa_zapisa = {}
-                            for z in zapisi_lista:
-                                kol_br = "broj_uverenja" if nasl == "Baždarenje" else ("broj_sertifikata" if nasl == "Etaloniranje" else "broj_zapisnika")
-                                oznaka = f"ID {z.get('id')} | Datum: {z.get(kol_dat)} | Br: {z.get(kol_br) or '-'}"
-                                mapa_zapisa[oznaka] = z
 
-                            izabrani_zapis_kljuc = st.selectbox(f"Izaberi zapis za izmenu ({nasl}):", list(mapa_zapisa.keys()), key=f"sel_edit_{tab_ime}_{izabrani_broj}")
-                            stari_z = mapa_zapisa.get(izabrani_zapis_kljuc, {})
+                        if st.session_state[kljuc_edit] and df_h is not None and not df_h.empty:
+                            zapisi_lista = df_h.to_dict(orient="records")
+                            ciljani_id = st.session_state.get(kljuc_edit_id)
+                            stari_z = next((z for z in zapisi_lista if z.get("id") == ciljani_id), zapisi_lista[0])
 
                             with st.form(f"form_edit_{tab_ime}_{izabrani_broj}"):
                                 st.markdown(f"#### ✏️ Izmena zapisa ID {stari_z.get('id')} ({nasl})")
@@ -866,7 +905,6 @@ try:
 
                                 novi_fajl_edit = st.file_uploader("Zameni dokument (opciono - ostavi prazno ako zadržavaš stari):", type=["pdf", "jpg", "jpeg", "png"])
 
-                               
                                 potvrdi_brisanje_z = st.checkbox(f"⚠️ Potvrđujem trajno brisanje zapisa ID {stari_z.get('id')} iz baze")
                                 col_ez1, col_ez2, col_ez3 = st.columns(3)
                                 sacuvaj_edit_z = col_ez1.form_submit_button("💾 Sačuvaj izmene", type="primary", use_container_width=True)
@@ -919,17 +957,16 @@ try:
                                     st.success("Zapis uspešno izmenjen!")
                                     st.rerun()
 
-
-
             with t4:
                 model_ap = ins.get('naziv_proizvodjac')
                 if model_ap:
-                    df_k = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (model_ap,))
-                    if not df_k.empty:
-                        df_k_prikaz = df_k.drop(columns=[c for c in ['id'] if c in df_k.columns])
+                    df_k_tab = run_query("SELECT * FROM kulture_opsezi WHERE naziv_proizvodjac = %s", (model_ap,))
+                    if not df_k_tab.empty:
+                        df_k_prikaz = df_k_tab.drop(columns=[c for c in ['id'] if c in df_k_tab.columns])
                         st.dataframe(df_k_prikaz, use_container_width=True, hide_index=True)
                     else:
                         st.info(f"Nema kultura za model {model_ap}")
+
             with t5:
                 model_ap = ins.get('naziv_proizvodjac')
                 vrsta_ap = ins.get('vrsta_opreme')
@@ -940,8 +977,8 @@ try:
                 if not df_up.empty:
                     for _, u_row in df_up.iterrows():
                         cu1, cu2 = st.columns((4, 1))
-                        cu1.markdown(f"📄 **{u_row.get('naziv_uputstva')}** *(Fajl: `{u_row.get('naziv_fajla')}`)*")
-                        cu2.link_button("📂 Otvori", str(u_row.get('link_dokumenta')), use_container_width=True)
+                        cu1.markdown(f"📄 **{u_row.get('naziv_uputstva')}**")
+                        cu2.link_button("📄 Dokument", str(u_row.get('link_dokumenta')), use_container_width=True)
                 else:
                     st.info(f"Nema unetih uputstava za model {model_ap or '-'}.")
 
