@@ -50,7 +50,7 @@ st.markdown("""
 
 nivo = proveri_pristup(NIVO_SARADNIK)
 is_admin = nivo >= NIVO_ADMINISTRATOR
-ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
+ime_korisnika = st.session_state.get("ime_korisnika", "Korisnik")
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
@@ -61,7 +61,7 @@ def normalizuj_tekst(tekst):
     if tekst is None or (isinstance(tekst, float) and pd.isna(tekst)):
         return ""
     s = str(tekst).lower().strip()
-    zamene = {'č': 'c', 'ć': 'c', 'ž': 'z', 'š': 's', 'đ': 'dj'}
+    zamene = {"č": "c", "ć": "c", "ž": "z", "š": "s", "đ": "dj"}
     for k, v in zamene.items():
         s = s.replace(k, v)
     return s
@@ -89,6 +89,12 @@ def je_status_otvoren(status_val):
     return s.startswith("otvoren")
 
 
+def je_dupla_nominacija(klijent, klijent_2):
+    k1 = (klijent or "").strip()
+    k2 = (klijent_2 or "").strip()
+    return bool(k1 and k1 != "-" and k2 and k2 != "-")
+
+
 def format_par_naziv_mesto(naziv, mesto):
     n = (naziv or "").strip()
     m = (mesto or "").strip()
@@ -107,23 +113,31 @@ def format_izvoz_da_ne(val):
 def napravi_tekst_naloga(podaci, br_posla):
     dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
     datum_txt = dt_p.strftime("%d.%m.%Y.") if pd.notnull(dt_p) else "-"
-    klijent_txt = format_par_naziv_mesto(podaci.get("Klijent"), podaci.get("Mesto_klijenta"))
+    klijent_val = (podaci.get("Klijent") or "").strip()
+    klijent_2_val = (podaci.get("Klijent_2") or "").strip()
+    mesto_kl_2_val = (podaci.get("Mesto_klijenta_2") or "").strip()
+    dupla = je_dupla_nominacija(klijent_val, klijent_2_val)
+
+    klijent_txt = format_par_naziv_mesto(klijent_val, podaci.get("Mesto_klijenta"))
     mk_txt = format_par_naziv_mesto(podaci.get("Mesto_kontrole"), podaci.get("Mesto"))
     izvoz_txt = format_izvoz_da_ne(podaci.get("Izvoz"))
 
     linije = [
         f"Nalog br: {br_posla}",
-        #f"Datum: {datum_txt}",
-        f"Klijent: {klijent_txt}",
+        f"Datum: {datum_txt}",
     ]
-    if podaci.get("Klijent_2") or podaci.get("Mesto_klijenta_2"):
-        k2_txt = format_par_naziv_mesto(podaci.get("Klijent_2"), podaci.get("Mesto_klijenta_2"))
+    if dupla:
+        linije.append("Dupla nominacija: Da")
+
+    linije.append(f"Klijent: {klijent_txt}")
+    if dupla or klijent_2_val or mesto_kl_2_val:
+        k2_txt = format_par_naziv_mesto(klijent_2_val, mesto_kl_2_val)
         linije.append(f"Klijent 2: {k2_txt}")
 
     linije.extend([
         f"Mesto kontrole: {mk_txt}",
         f"Vrsta posla: {podaci.get('Vrsta_posla') or '-'}",
-        #f"Vrsta robe: {podaci.get('Vrsta_robe') or '-'}",
+        f"Vrsta robe: {podaci.get('Vrsta_robe') or '-'}",
         f"Roba: {podaci.get('Roba') or '-'}",
         f"Izvoz: {izvoz_txt}",
     ])
@@ -328,7 +342,10 @@ def pronadji_duplikat_naloga(df_brojevi, novi_podaci):
 
 def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
     br_posla = val_str(podaci, "Br_posla")
-    dt_val = pd.to_datetime(podaci.get("Datum") if hasattr(podaci, "get") else (podaci["Datum"] if "Datum" in podaci else None), errors="coerce")
+    dt_val = pd.to_datetime(
+        podaci.get("Datum") if hasattr(podaci, "get") else (podaci["Datum"] if "Datum" in podaci else None),
+        errors="coerce",
+    )
     datum_str = dt_val.strftime("%d.%m.%Y.") if pd.notnull(dt_val) else "-"
     inspektor = val_str(podaci, "Inspektor")
     vrsta_posla = val_str(podaci, "Vrsta_posla")
@@ -343,6 +360,9 @@ def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
     mesto_kl_2 = val_str(podaci, "Mesto_klijenta_2", "")
     klijent_2_pun = f"{klijent_2} ({mesto_kl_2})" if (klijent_2 and mesto_kl_2) else klijent_2
     klijent_prikaz = f"**{klijent_1_pun}**<br>**{klijent_2_pun}**" if klijent_2_pun else f"**{klijent_1_pun}**"
+
+    dupla = je_dupla_nominacija(klijent, klijent_2)
+    klijent_zaglavlje = "**Klijent (Dupla nominacija):**" if dupla else "**Klijent:**"
 
     mesto_kontrole = val_str(podaci, "Mesto_kontrole", "")
     mesto = val_str(podaci, "Mesto", "")
@@ -374,7 +394,7 @@ def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
         cols = st.columns([1.2, 1.0, 2.2, 1.5, 1.45, 1.4, 1.05, 0.75])
         cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
         cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
-        cols[2].markdown(f"**Klijent:**<br>{klijent_prikaz}", unsafe_allow_html=True)
+        cols[2].markdown(f"{klijent_zaglavlje}<br>{klijent_prikaz}", unsafe_allow_html=True)
         cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
         cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
         cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole_pun}", unsafe_allow_html=True)
@@ -383,7 +403,10 @@ def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
             st.markdown("<div style='margin-top: 4px;'></div>", unsafe_allow_html=True)
             dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
 
-        detalji = [f"👤 Inspektor: {inspektor}", f"🚢 Izvoz: {format_izvoz_da_ne(izvoz)}"]
+        detalji = [f"👤 Inspektor: {inspektor}"]
+        if dupla:
+            detalji.append("👥 Dupla nominacija: Da")
+        detalji.append(f"🚢 Izvoz: {format_izvoz_da_ne(izvoz)}")
         if napomena and napomena != "-":
             detalji.append(f"📝 Napomena: {napomena}")
         st.caption("  |  ".join(detalji))
@@ -905,6 +928,9 @@ else:
         else:
             klijent_prikaz = f"**{klijent_1_pun}**"
 
+        dupla = je_dupla_nominacija(klijent, klijent_2)
+        klijent_zaglavlje = "**Klijent (Dupla nominacija):**" if dupla else "**Klijent:**"
+
         mesto_kontrole = val_str(red, "Mesto_kontrole", "")
         mesto = val_str(red, "Mesto", "")
         if mesto_kontrole and mesto:
@@ -952,7 +978,7 @@ else:
             )
             cols[0].markdown(f"**Br. posla:**<br>**{br_posla}**", unsafe_allow_html=True)
             cols[1].markdown(f"**Datum:**<br>{datum_str}", unsafe_allow_html=True)
-            cols[2].markdown(f"**Klijent:**<br>{klijent_prikaz}", unsafe_allow_html=True)
+            cols[2].markdown(f"{klijent_zaglavlje}<br>{klijent_prikaz}", unsafe_allow_html=True)
             cols[3].markdown(f"**Roba / Vrsta:**<br>{roba} ({vrsta_robe})", unsafe_allow_html=True)
             cols[4].markdown(f"**Vrsta posla:**<br>{vrsta_posla}", unsafe_allow_html=True)
             cols[5].markdown(f"**Mesto kontrole:**<br>{mesto_kontrole_pun}", unsafe_allow_html=True)
@@ -978,13 +1004,15 @@ else:
                     with ak_c2:
                         st.markdown("<div style='margin-top: 2px;'></div>", unsafe_allow_html=True)
                         dugme_kopiraj_u_memoriju(tekst_kop_red, kljuc=f"red_{bp_id}")
-                    st.markdown('</div>', unsafe_allow_html=True)
+                    st.markdown("</div>", unsafe_allow_html=True)
             else:
                 with cols[7]:
                     st.markdown("<div style='margin-top: 6px; text-align: right;'></div>", unsafe_allow_html=True)
                     dugme_kopiraj_u_memoriju(tekst_kop_red, kljuc=f"red_kor_{bp_id}")
 
             detalji = [f"👤 Inspektor: {inspektor}"]
+            if dupla:
+                detalji.append("👥 Dupla nominacija: Da")
             if izvoz:
                 detalji.append(f"🚢 Izvoz: {izvoz}")
             if napomena:
