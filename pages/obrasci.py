@@ -504,8 +504,9 @@ else:
                     zaglavlje_tekst = (obr.get("zaglavlje") or "").strip()
                     link_za_pregled = obr.get("fajl_link") or obr.get("slika_link") or ""
                     if link_za_pregled:
+                        natpis_dugmeta = f"👁️ {zaglavlje_tekst}" if zaglavlje_tekst else "👁️ Preuzmi"
                         st.link_button(
-                            zaglavlje_tekst or "Preuzmi",
+                            natpis_dugmeta,
                             link_za_pregled,
                             help="Otvori obrazac u punoj veličini za pregled i štampu",
                             use_container_width=True,
