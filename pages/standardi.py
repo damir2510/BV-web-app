@@ -35,6 +35,7 @@ if kolone_check.empty:
 GLAVNI_DRIVE_FOLDER_ID = os.getenv("GLAVNI_DRIVE_FOLDER_ID", "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P")
 SCOPES = ["https://www." + "googleapis." + "com/auth/drive"]
 
+
 def get_drive_service():
     token_json_str = os.getenv("GOOGLE_TOKEN_JSON", "").strip()
     if not token_json_str:
@@ -44,6 +45,7 @@ def get_drive_service():
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     return build("drive", "v3", credentials=creds)
+
 
 def odredi_ciljni_folder_i_dozvole(vrsta_dokumenta):
     v = str(vrsta_dokumenta).strip().lower()
@@ -57,6 +59,7 @@ def odredi_ciljni_folder_i_dozvole(vrsta_dokumenta):
         return "Procedure", True
     else:
         return "Standardi", False
+
 
 def get_or_create_folder(service, folder_name):
     query = (
@@ -73,6 +76,7 @@ def get_or_create_folder(service, folder_name):
     }
     folder = service.files().create(body=meta, fields="id").execute()
     return folder.get("id")
+
 
 def upload_dokument_na_drive(uploaded_file, vrsta_dok, broj_ime, naziv_dok=""):
     service = get_drive_service()
@@ -101,20 +105,6 @@ def upload_dokument_na_drive(uploaded_file, vrsta_dok, broj_ime, naziv_dok=""):
     service.permissions().create(fileId=fajl["id"], body={"type": "anyone", "role": "reader"}).execute()
     return fajl.get("webViewLink")
 
-def izvuci_file_id(link):
-    if not link:
-        return None
-    m = re.search(r'/d/([a-zA-Z0-9_-]+)', str(link))
-    if m:
-        return m.group(1)
-    m2 = re.search(r'id=([a-zA-Z0-9_-]+)', str(link))
-    return m2.group(1) if m2 else None
-
-def napravi_download_link(link):
-    file_id = izvuci_file_id(link)
-    if file_id:
-        return f"https://drive.google.com/uc?export=download&id={file_id}"
-    return str(link) if link else ""
 
 def normalizuj_tekst(tekst):
     if tekst is None or (isinstance(tekst, float) and pd.isna(tekst)):
@@ -124,6 +114,7 @@ def normalizuj_tekst(tekst):
     for k, v in zamene.items():
         s = s.replace(k, v)
     return re.sub(r'[^a-z0-9]', '', s)
+
 
 SINONIMI_PRETRAGA = {
     # Opšte grupe i stočna hrana
@@ -590,8 +581,6 @@ else:
         link_dok = str(red["Link_dokumenta"]).strip() if "Link_dokumenta" in red and pd.notna(red["Link_dokumenta"]) else ""
         kulture_tagovi = ", ".join(red["Povezane_Kulture"]) if red["Povezane_Kulture"] else "Nije vezano za kulturu"
 
-        _, dozvoljen_download = odredi_ciljni_folder_i_dozvole(vrsta)
-
         st_low = status.lower()
         if "nevažeć" in st_low or "nevazec" in st_low:
             status_prikaz = f"🔴 {status}"
@@ -621,13 +610,7 @@ else:
 
             with cols[7]:
                 if link_dok.startswith("http"):
-                    je_drive = "drive.google.com" in link_dok or "docs.google.com" in link_dok
-                    if dozvoljen_download and je_drive:
-                        b_v, b_d = st.columns(2)
-                        b_v.link_button("👁️", link_dok, help="Pregled dokumenta", use_container_width=True)
-                        b_d.link_button("⬇️", napravi_download_link(link_dok), help="Preuzmi dokument", use_container_width=True)
-                    else:
-                        st.link_button("👁️ Pregled", link_dok, help="Otvori dokument / link", use_container_width=True)
+                    st.link_button("👁️ Pregled", link_dok, help="Pregled dokumenta", use_container_width=True)
                 else:
                     if is_admin:
                         brzi_fajl = st.file_uploader(
