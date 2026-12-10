@@ -37,7 +37,7 @@ try:
     FONT_NAME = 'Serbian'
 except Exception:
     FONT_NAME = 'Helvetica'
-
+APARATI_DRIVE_FOLDER_ID = os.getenv("APARATI_DRIVE_FOLDER_ID", "1dF6A0W4C2hLkhGd9IG310yI0HF2tXbDk")
 GLAVNI_DRIVE_FOLDER_ID = os.getenv("GLAVNI_DRIVE_FOLDER_ID", "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P")
 SCOPES = ["https://www." + "googleapis." + "com/auth/drive"]
 def get_drive_service():
@@ -55,7 +55,7 @@ def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
         return None, "GOOGLE_TOKEN_JSON nije podesen na Railway-u."
     naziv_foldera = f"Aparat_{inv_br}"
     upit = (
-        f"name = '{naziv_foldera}' and '{GLAVNI_DRIVE_FOLDER_ID}' in parents "
+        f"name = '{naziv_foldera}' and '{APARATI_DRIVE_FOLDER_ID}' in parents "
         f"and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
     )
     rez = service.files().list(q=upit, fields="files(id, webViewLink)").execute().get("files", [])
@@ -63,7 +63,7 @@ def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
         prvi = next(iter(rez))
         folder_id, folder_link = prvi.get("id"), prvi.get("webViewLink")
     else:
-        meta = {"name": naziv_foldera, "mimeType": "application/vnd.google-apps.folder", "parents": [GLAVNI_DRIVE_FOLDER_ID]}
+        meta = {"name": naziv_foldera, "mimeType": "application/vnd.google-apps.folder", "parents": [APARATI_DRIVE_FOLDER_ID]}
         novi = service.files().create(body=meta, fields="id, webViewLink").execute()
         folder_id, folder_link = novi.get("id"), novi.get("webViewLink")
 
