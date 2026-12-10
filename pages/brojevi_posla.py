@@ -113,7 +113,7 @@ def napravi_tekst_naloga(podaci, br_posla):
 
     linije = [
         f"Nalog br: {br_posla}",
-        f"Datum: {datum_txt}",
+        #f"Datum: {datum_txt}",
         f"Klijent: {klijent_txt}",
     ]
     if podaci.get("Klijent_2") or podaci.get("Mesto_klijenta_2"):
@@ -123,7 +123,7 @@ def napravi_tekst_naloga(podaci, br_posla):
     linije.extend([
         f"Mesto kontrole: {mk_txt}",
         f"Vrsta posla: {podaci.get('Vrsta_posla') or '-'}",
-        f"Vrsta robe: {podaci.get('Vrsta_robe') or '-'}",
+        #f"Vrsta robe: {podaci.get('Vrsta_robe') or '-'}",
         f"Roba: {podaci.get('Roba') or '-'}",
         f"Izvoz: {izvoz_txt}",
     ])
