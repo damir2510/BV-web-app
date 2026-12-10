@@ -11,13 +11,6 @@ st.set_page_config(page_title="Brojevi posla - BV Sistem", layout="wide")
 st.markdown("""
     <style>
         [data-testid="stSidebarNav"] ul { display: none; }
-        .akcije-red {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 6px;
-            margin-top: 6px;
-        }
         .wa-btn-link {
             display: inline-flex;
             align-items: center;
@@ -147,7 +140,6 @@ def napravi_whatsapp_url(podaci, br_posla):
 
 
 def generisi_sledeci_broj_posla(df_brojevi, datum_naloga):
-    """Pregleda postojeće brojeve u bazi za zadnje dve cifre godine (xx/GG) i vraća max + 1."""
     godina_2 = datum_naloga.strftime("%y")
     sufiks = f"/{godina_2}"
     max_br = 0
@@ -235,7 +227,6 @@ def selectbox_mesta_klijenta(container, label, opcije_mesta, trenutna_vrednost, 
 
 
 def skup_klijenata_i_mesta(k1, m1, k2, m2):
-    """Vraća skup parova (klijent, mesto) nezavisno od redosleda (za duplu kontrolu)."""
     parovi = set()
     if normalizuj_tekst(k1) or normalizuj_tekst(m1):
         parovi.add((normalizuj_tekst(k1), normalizuj_tekst(m1)))
@@ -245,12 +236,6 @@ def skup_klijenata_i_mesta(k1, m1, k2, m2):
 
 
 def pronadji_duplikat_naloga(df_brojevi, novi_podaci):
-    """
-    Vraća postojeći red (Series) ako nalog već postoji po poslovnim pravilima:
-    - isti Br_posla, ILI
-    - za OTVORENE naloge: isti skup (klijent, mesto) - uključujući obrnut redosled kod duple kontrole -
-      uz istu vrstu posla, vrstu robe, robu, mesto kontrole i mesto (bez obzira na inspektora).
-    """
     if df_brojevi is None or df_brojevi.empty:
         return None
 
@@ -301,7 +286,6 @@ def pronadji_duplikat_naloga(df_brojevi, novi_podaci):
 
 
 def prikazi_izgled_naloga(podaci, za_kreiranje=False):
-    """Prikazuje čitljiv izgled naloga (za potvrdu kreiranja ili za već zaveden nalog)."""
     with st.container(border=True):
         if za_kreiranje:
             c1, c2 = st.columns(2)
@@ -346,7 +330,6 @@ def prikazi_izgled_naloga(podaci, za_kreiranje=False):
 
 
 def upisi_novi_nalog_u_bazu(nacrt):
-    """Upisuje nacrt naloga u bazu uz proveru duplikata i vraća (ok, konacni_br, dupl_provera)."""
     df_sveze = run_query("SELECT * FROM Brojevi_posla")
     if df_sveze is None:
         df_sveze = pd.DataFrame()
@@ -457,7 +440,6 @@ if is_admin:
             st.session_state["prikazi_formu_bp"] = True
             st.rerun()
 
-    # 1. Ekran kada nalog već postoji
     if st.session_state["postojeći_duplikat_nalog"] is not None:
         dupl = st.session_state["postojeći_duplikat_nalog"]
         br_post = dupl.get("Br_posla", "-")
@@ -468,7 +450,6 @@ if is_admin:
             st.session_state["prikazi_formu_bp"] = False
             st.rerun()
 
-    # 2. Ekran kada su uslovi zadovoljeni pre konačnog upisa u bazu
     elif st.session_state["nacrt_novi_nalog"] is not None:
         nacrt = st.session_state["nacrt_novi_nalog"]
         br_novi = nacrt.get("Br_posla", "-")
@@ -538,7 +519,6 @@ if is_admin:
                 st.session_state["whatsapp_poslat_link"] = {"br": konacni_br, "url": wa_url}
                 st.rerun()
 
-    # 3. Forma za novi nalog ili izmenu postojećeg naloga
     elif st.session_state["prikazi_formu_bp"]:
         df_zap = run_query("SELECT ime_prezime FROM zaposleni ORDER BY ime_prezime ASC")
         inspektori_lista = lista_iz_kolone(df_zap, "ime_prezime")
@@ -876,12 +856,6 @@ if is_admin and not df_radni.empty:
             if g3.button("Otkaži", use_container_width=True, key="btn_stat_otkazi"):
                 st.session_state["grupni_status_upit"] = False
                 st.rerun()
-
-    st.markdown(
-        "<div style='text-align: right; font-size: 12px; color: gray; margin-bottom: 4px;'>"
-        "☑️ <b>Selektuj</b> &nbsp;&nbsp; ✏️ <b>Izmeni</b> &nbsp;&nbsp; 💬 <b>Pošalji</b></div>",
-        unsafe_allow_html=True
-    )
 else:
     st.subheader(f"📋 Pronađeni nalozi ({len(df_radni)})")
 
@@ -954,7 +928,7 @@ else:
 
         with st.container(border=True):
             cols = (
-                st.columns([1.2, 1.0, 2.25, 1.55, 1.5, 1.45, 1.0, 0.32, 0.85])
+                st.columns([1.2, 1.0, 2.2, 1.5, 1.45, 1.4, 0.95, 0.35, 1.2])
                 if is_admin
                 else st.columns([1.25, 1.05, 2.35, 1.65, 1.65, 1.45, 1.05, 0.45])
             )
@@ -973,10 +947,10 @@ else:
                         selektovani_ids.append(bp_id)
 
                 with cols[8]:
-                    ak_c1, ak_c2 = st.columns([1, 1])
+                    ak_c1, ak_c2 = st.columns([1.45, 0.65])
                     with ak_c1:
-                        st.markdown("<div style='margin-top: 4px;'></div>", unsafe_allow_html=True)
-                        if st.button("✏️", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog"):
+                        st.markdown("<div style='margin-top: 2px;'></div>", unsafe_allow_html=True)
+                        if st.button("Izmeni", key=f"edit_bp_{bp_id}", help="Izmeni ili obriši nalog", use_container_width=True):
                             st.session_state["edit_bp_id"] = bp_id
                             st.session_state["prikazi_formu_bp"] = True
                             st.session_state["nacrt_novi_nalog"] = None
@@ -985,7 +959,7 @@ else:
                             st.rerun()
                     with ak_c2:
                         st.markdown(
-                            f"<div style='margin-top: 4px;'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
+                            f"<div style='margin-top: 2px;'><a class='wa-btn-link' href='{wa_url_red}' target='_blank' title='Pošalji nalog preko WhatsApp-a'>💬</a></div>",
                             unsafe_allow_html=True,
                         )
             else:
