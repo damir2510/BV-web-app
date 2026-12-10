@@ -2,8 +2,12 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
+from PIL import Image, ImageDraw
 import streamlit as st
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -58,6 +62,108 @@ def ocisti_ime(tekst, max_len=60):
     cisto = re.sub(r"[^a-zA-Z0-9_-]", "_", str(tekst or "").strip())
     cisto = re.sub(r"_+", "_", cisto).strip("_")
     return (cisto or "obrazac")[:max_len]
+
+
+def napravi_placeholder_preview(naslov, zaglavlje, naziv_fajla, max_sirina=1000):
+    visina = int(max_sirina * 0.72)
+    img = Image.new("RGB", (max_sirina, visina), color=(248, 250, 252))
+    draw = ImageDraw.Draw(img)
+
+    margina = 48
+    draw.rectangle(
+        [margina, margina, max_sirina - margina, visina - margina],
+        outline=(203, 213, 225),
+        width=3,
+    )
+    draw.rectangle(
+        [margina + 2, margina + 2, max_sirina - margina - 2, margina + 72],
+        fill=(30, 58, 138),
+    )
+
+    ext = Path(naziv_fajla or "").suffix.upper().lstrip(".") or "DOKUMENT"
+    draw.text((margina + 24, margina + 22), f"OBRAZAC  •  {ext}", fill=(255, 255, 255))
+    draw.text((margina + 36, margina + 130), (zaglavlje or "").strip()[:80], fill=(71, 85, 105))
+    draw.text((margina + 36, margina + 175), (naslov or "").strip()[:80], fill=(15, 23, 42))
+    draw.text((margina + 36, visina - margina - 54), f"Fajl: {naziv_fajla}", fill=(100, 116, 139))
+
+    out = io.BytesIO()
+    img.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def resize_slike_u_png_bytes(img_bytes, max_sirina=1000):
+    with Image.open(io.BytesIO(img_bytes)) as im:
+        im = im.convert("RGB")
+        if im.width > max_sirina:
+            nova_visina = max(1, int(im.height * (max_sirina / im.width)))
+            im = im.resize((max_sirina, nova_visina), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, format="PNG", optimize=True)
+        return out.getvalue()
+
+
+def generisi_automatski_preview_png(fajl_bytes, ime_fajla, naslov, zaglavlje, max_sirina=1000):
+    ext = Path(ime_fajla or "").suffix.lower()
+
+    if ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        try:
+            return resize_slike_u_png_bytes(fajl_bytes, max_sirina=max_sirina)
+        except Exception:
+            pass
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        ulaz_fajl = tmp_path / (ime_fajla or "dokument.pdf")
+        ulaz_fajl.write_bytes(fajl_bytes)
+
+        pdf_za_render = None
+        if ext == ".pdf":
+            pdf_za_render = ulaz_fajl
+        elif ext in {".doc", ".docx", ".xls", ".xlsx"} and shutil.which("soffice"):
+            try:
+                subprocess.run(
+                    ["soffice", "--headless", "--convert-to", "pdf", str(ulaz_fajl), "--outdir", str(tmp_path)],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                )
+                kandidat_pdf = ulaz_fajl.with_suffix(".pdf")
+                if kandidat_pdf.exists():
+                    pdf_za_render = kandidat_pdf
+            except Exception:
+                pdf_za_render = None
+
+        if pdf_za_render and pdf_za_render.exists() and shutil.which("pdftoppm"):
+            prefiks_slike = tmp_path / "strana"
+            try:
+                subprocess.run(
+                    [
+                        "pdftoppm",
+                        "-png",
+                        "-f",
+                        "1",
+                        "-l",
+                        "1",
+                        "-scale-to-x",
+                        str(max_sirina),
+                        "-scale-to-y",
+                        "-1",
+                        str(pdf_za_render),
+                        str(prefiks_slike),
+                    ],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                )
+                renderovane = sorted(tmp_path.glob("strana*.png"))
+                if renderovane:
+                    return resize_slike_u_png_bytes(renderovane[0].read_bytes(), max_sirina=max_sirina)
+            except Exception:
+                pass
+
+    return napravi_placeholder_preview(naslov, zaglavlje, ime_fajla, max_sirina=max_sirina)
 
 
 def get_drive_service():
@@ -227,14 +333,14 @@ if is_admin:
             naslov_val = col_n.text_input("Naslov*")
             zaglavlje_val = col_z.text_input("Zaglavlje*")
 
-            col_s, col_f = st.columns(2)
-            slika_upload = col_s.file_uploader(
-                "Slika (preview)*",
-                type=["png", "jpg", "jpeg", "webp"],
-            )
+            col_f, col_s = st.columns(2)
             fajl_upload = col_f.file_uploader(
                 "Fajl (originalna veličina za pregled i štampu)*",
-                type=["pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg"],
+                type=["pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg", "webp"],
+            )
+            slika_upload = col_s.file_uploader(
+                "Slika preview (opciono — ako nije izabrana, generiše se automatski)",
+                type=["png", "jpg", "jpeg", "webp"],
             )
 
             b_sacuvaj, b_otkazi = st.columns(2)
@@ -248,32 +354,39 @@ if is_admin:
             if sacuvano:
                 if not naslov_val.strip() or not zaglavlje_val.strip():
                     st.error("Unesite naslov i zaglavlje.")
-                elif slika_upload is None or fajl_upload is None:
-                    st.error("Potrebno je da priložite i sliku i fajl.")
+                elif fajl_upload is None:
+                    st.error("Potrebno je da priložite fajl obrasca.")
                 elif not drive_service or not obrasci_folder_id:
                     st.error("Nije moguće otpremiti na Google Drive (proverite GOOGLE_TOKEN_JSON).")
                 else:
-                    with st.spinner("Otpremanje slike i fajla na Google Drive..."):
+                    with st.spinner("Priprema preview slike i otpremanje na Google Drive..."):
                         try:
                             trenutni_obrasci = ucitaj_obrasce(drive_service, obrasci_folder_id)
                             novi_id = str(max([int(x.get("id", 0)) for x in trenutni_obrasci] + [0]) + 1)
 
                             baza_ime = f"{ocisti_ime(zaglavlje_val)}_{ocisti_ime(naslov_val)}"
-                            slika_ext = Path(slika_upload.name).suffix.lower() or ".png"
                             fajl_ext = Path(fajl_upload.name).suffix.lower() or ".pdf"
-
-                            slika_drive_ime = f"{baza_ime}_preview{slika_ext}"
                             fajl_drive_ime = f"{baza_ime}{fajl_ext}"
-
-                            slika_bytes = slika_upload.getvalue()
                             fajl_bytes = fajl_upload.getvalue()
 
+                            if slika_upload is not None:
+                                preview_bytes = resize_slike_u_png_bytes(slika_upload.getvalue(), max_sirina=1000)
+                            else:
+                                preview_bytes = generisi_automatski_preview_png(
+                                    fajl_bytes=fajl_bytes,
+                                    ime_fajla=fajl_upload.name,
+                                    naslov=naslov_val.strip(),
+                                    zaglavlje=zaglavlje_val.strip(),
+                                    max_sirina=1000,
+                                )
+
+                            slika_drive_ime = f"{baza_ime}_preview.png"
                             slika_id, slika_link = otpremi_fajl_na_drive(
                                 drive_service,
                                 obrasci_folder_id,
-                                slika_bytes,
+                                preview_bytes,
                                 slika_drive_ime,
-                                slika_upload.type or "image/png",
+                                "image/png",
                             )
                             fajl_id, fajl_link = otpremi_fajl_na_drive(
                                 drive_service,
@@ -283,8 +396,8 @@ if is_admin:
                                 fajl_upload.type or "application/octet-stream",
                             )
 
-                            kes_slika_ime = f"{novi_id}_preview{slika_ext}"
-                            (CACHE_DIR / kes_slika_ime).write_bytes(slika_bytes)
+                            kes_slika_ime = f"{novi_id}_preview.png"
+                            (CACHE_DIR / kes_slika_ime).write_bytes(preview_bytes)
 
                             trenutni_obrasci.append(
                                 {
