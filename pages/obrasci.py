@@ -320,16 +320,21 @@ if is_admin:
     if "edit_obrazac_id" not in st.session_state:
         st.session_state["edit_obrazac_id"] = None
 
-    if st.button("➕ Dodaj obrazac", type="primary"):
+    if st.button("➕ Dodaj obrazac", type="primary", key="btn_dodaj_obrazac_glavno"):
         st.session_state["edit_obrazac_id"] = None
         st.session_state["prikazi_formu_obrazac"] = not st.session_state["prikazi_formu_obrazac"]
+        st.rerun()
 
     if st.session_state["prikazi_formu_obrazac"]:
         edit_id = st.session_state["edit_obrazac_id"]
-        postojeci_obr = next((x for x in obrasci if str(x.get("id")) == str(edit_id)), None) if edit_id else None
+        postojeci_obr = (
+            next((x for x in obrasci if str(x.get("id")) == str(edit_id)), None)
+            if edit_id is not None
+            else None
+        )
         je_izmena = postojeci_obr is not None
 
-        with st.form(f"forma_obrazac_{edit_id or 'novi'}", clear_on_submit=False):
+        with st.form(f"forma_obrazac_{edit_id if je_izmena else 'novi'}", clear_on_submit=False):
             st.markdown(f"#### {'✏️ Izmena obrasca' if je_izmena else '📥 Novi obrazac'}")
             col_n, col_z = st.columns(2)
             naslov_val = col_n.text_input(
@@ -377,8 +382,16 @@ if is_admin:
                     with st.spinner("Čuvanje obrasca na Google Drive..."):
                         try:
                             trenutni_obrasci = list(obrasci)
-                            stavka_id = str(postojeci_obr["id"]) if je_izmena else str(
-                                max([int(x.get("id", 0)) for x in trenutni_obrasci if str(x.get("id", "")).isdigit()] + [0]) + 1
+                            stavka_id = (
+                                str(postojeci_obr["id"])
+                                if je_izmena
+                                else str(
+                                    max(
+                                        [int(x.get("id", 0)) for x in trenutni_obrasci if str(x.get("id", "")).isdigit()]
+                                        + [0]
+                                    )
+                                    + 1
+                                )
                             )
 
                             baza_ime = f"{ocisti_ime(zaglavlje_val)}_{ocisti_ime(naslov_val)}"
@@ -472,6 +485,7 @@ else:
         red = obrasci[i : i + KOLONE_PO_REDU]
         cols = st.columns(KOLONE_PO_REDU)
         for idx, obr in enumerate(red):
+            obr_id = obr.get("id")
             with cols[idx]:
                 with st.container(border=True):
                     st.markdown(
@@ -487,4 +501,41 @@ else:
                     else:
                         st.caption("Nema preview slike")
 
-                    zaglavlje_tekst =
+                    zaglavlje_tekst = (obr.get("zaglavlje") or "").strip()
+                    link_za_pregled = obr.get("fajl_link") or obr.get("slika_link") or ""
+                    if link_za_pregled:
+                        st.link_button(
+                            zaglavlje_tekst or "Preuzmi",
+                            link_za_pregled,
+                            help="Otvori obrazac u punoj veličini za pregled i štampu",
+                            use_container_width=True,
+                        )
+                    else:
+                        st.caption(zaglavlje_tekst or "Nema fajla")
+
+                    if is_admin:
+                        c_izmeni, c_obrisi = st.columns(2)
+                        if c_izmeni.button(
+                            "✏️ Izmeni",
+                            key=f"izmeni_obr_{obr_id}",
+                            use_container_width=True,
+                        ):
+                            st.session_state["edit_obrazac_id"] = obr_id
+                            st.session_state["prikazi_formu_obrazac"] = True
+                            st.rerun()
+
+                        if c_obrisi.button(
+                            "🗑️ Obriši",
+                            key=f"obrisi_obr_{obr_id}",
+                            use_container_width=True,
+                        ):
+                            obrisi_sa_drive_ako_postoji(drive_service, obr.get("slika_drive_id"))
+                            obrisi_sa_drive_ako_postoji(drive_service, obr.get("fajl_drive_id"))
+                            if putanja_slike.exists():
+                                putanja_slike.unlink()
+                            novi_spisak = [x for x in obrasci if str(x.get("id")) != str(obr_id)]
+                            sacuvaj_meta_lokalno_i_drive(drive_service, obrasci_folder_id, novi_spisak)
+                            if str(st.session_state.get("edit_obrazac_id")) == str(obr_id):
+                                st.session_state["edit_obrazac_id"] = None
+                                st.session_state["prikazi_formu_obrazac"] = False
+                            st.rerun()
