@@ -36,6 +36,7 @@ p_uputstva = st.Page("pages/uputstva.py", title="Uputstva", icon="📖")
 p_profil = st.Page("pages/profil.py", title="Moj profil", icon="👤")
 p_kulture = st.Page("pages/kulture.py", title="Dodaj izmeni kulture", icon="🌾")
 p_obrasci = st.Page("pages/obrasci.py", title="Obrasci", icon="🗂️")
+p_klijenti = st.Page("pages/klijenti.py", title="Baza klijenata", icon="🏢")
 
 
 def izvrsi_prijava():
@@ -94,6 +95,17 @@ if not st.session_state["ulogovan"]:
             izvrsi_prijava()
 else:
     pg = st.navigation(
-        [p_pocetna, p_oprema, p_mapa, p_brojevi, p_standardi, p_uputstva, p_kulture, p_profil, p_obrasci]
+        [
+            p_pocetna,
+            p_oprema,
+            p_mapa,
+            p_brojevi,
+            p_standardi,
+            p_uputstva,
+            p_kulture,
+            p_profil,
+            p_obrasci,
+            p_klijenti,
+        ]
     )
     pg.run()
