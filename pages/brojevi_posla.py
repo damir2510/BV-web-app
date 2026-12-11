@@ -279,119 +279,6 @@ def selectbox_mesta_klijenta(container, label, opcije_mesta, trenutna_vrednost, 
     return container.selectbox(label, opcije_mesta, index=idx, key=key)
 
 
-def osiguraj_klijenta_i_mesto_u_bazi(df_klijenti, naziv_klijenta, mesto_naziv, glavna_filijala=False):
-    k_clean = (naziv_klijenta or "").strip()
-    m_clean = (mesto_naziv or "").strip()
-    if not k_clean or not m_clean:
-        return
-
-    postoji_par = False
-    if df_klijenti is not None and not df_klijenti.empty:
-        k_norm = normalizuj_tekst(k_clean)
-        m_norm = normalizuj_tekst(m_clean)
-        for _, r in df_klijenti.iterrows():
-            rk = normalizuj_tekst(r.get("klijent", ""))
-            rm = normalizuj_tekst(r.get("mesto", ""))
-            if rk == k_norm and rm == m_norm:
-                postoji_par = True
-                break
-
-    if not postoji_par:
-        fil_val = 1 if glavna_filijala else None
-        ima_kol_fil = df_klijenti is not None and "filijala" in df_klijenti.columns
-        if ima_kol_fil:
-            execute_db(
-                "INSERT INTO klijenti (klijent, mesto, filijala) VALUES (%s, %s, %s)",
-                (k_clean, m_clean, fil_val),
-            )
-        else:
-            execute_db(
-                "INSERT INTO klijenti (klijent, mesto) VALUES (%s, %s)",
-                (k_clean, m_clean),
-            )
-
-
-def polje_klijenta_i_mesta_bez_medjukoraka(
-    col_klijent,
-    col_mesto,
-    label_klijenta,
-    label_mesta,
-    klijenti_lista,
-    df_klijenti,
-    sva_mesta_lista,
-    init_klijent,
-    init_mesto,
-    prefiks,
-):
-    with col_klijent:
-        st.text_input(
-            f"Pretraga / novi {label_klijenta.replace(' *:', '').lower()}:",
-            key=f"kl_unos_tekst_{prefiks}",
-            placeholder="Izaberi ispod ili upiši novi naziv...",
-        )
-        tekst_kl = st.session_state.get(f"kl_unos_tekst_{prefiks}", "").strip()
-
-        if tekst_kl:
-            q_norm = normalizuj_tekst(tekst_kl)
-            pogodci = [k for k in klijenti_lista if q_norm in normalizuj_tekst(k)]
-            if pogodci:
-                izabran_kl = selectbox_sa_opcijom(
-                    st,
-                    label_klijenta,
-                    pogodci,
-                    init_klijent if init_klijent in pogodci else pogodci[0],
-                    "-- Izaberi --",
-                    key=f"kl_sb_match_{prefiks}",
-                )
-                klijent_konacan = izabran_kl or tekst_kl
-                je_novi_klijent = False
-            else:
-                st.caption(f"Novi klijent: **{tekst_kl}**")
-                klijent_konacan = tekst_kl
-                je_novi_klijent = True
-        else:
-            klijent_konacan = selectbox_sa_opcijom(
-                st,
-                label_klijenta,
-                klijenti_lista,
-                init_klijent,
-                "-- Izaberi klijenta --",
-                key=f"kl_sb_all_{prefiks}",
-            )
-            je_novi_klijent = False
-
-    with col_mesto:
-        if je_novi_klijent:
-            mesto_konacno = st.text_input(
-                f"{label_mesta} *:",
-                key=f"mesto_novi_kl_{prefiks}",
-                placeholder="Upiši mesto za novog klijenta...",
-            ).strip()
-            glavna_fil = st.checkbox("Glavna filijala (1)", key=f"fil_novi_kl_{prefiks}")
-            return klijent_konacan, mesto_konacno, glavna_fil
-
-        mesta_ponuda = mesta_za_klijenta(df_klijenti, klijent_konacan, sva_mesta_lista)
-        izabrano_mesto = selectbox_mesta_klijenta(
-            st,
-            label_mesta,
-            mesta_ponuda,
-            init_mesto,
-            key=f"mesto_sb_{prefiks}_{klijent_konacan}",
-            podrazumevaj_prvo=bool(klijent_konacan),
-        )
-        novo_mesto_dodatno = st.text_input(
-            "Novo mesto (ako ga nema na listi):",
-            key=f"mesto_novo_dod_{prefiks}",
-            placeholder="Upiši ako dodajes novo mesto...",
-        ).strip()
-        glavna_fil = False
-        if novo_mesto_dodatno:
-            glavna_fil = st.checkbox("Glavna filijala (1)", key=f"fil_novo_dod_{prefiks}")
-            return klijent_konacan, novo_mesto_dodatno, glavna_fil
-
-        return klijent_konacan, izabrano_mesto, glavna_fil
-
-
 def skup_klijenata_i_mesta(k1, m1, k2, m2):
     parovi = set()
     if normalizuj_tekst(k1) or normalizuj_tekst(m1):
@@ -785,7 +672,7 @@ if is_admin:
             with r3_3:
                 st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
                 dupla_nominacija = st.checkbox("Dupla nominacija", value=ima_drugi_kl, key="bp_dupla_nom")
-            
+
             if dupla_nominacija:
                 r3b_1, r3b_2 = st.columns(2)
                 f_klijent_2 = selectbox_sa_opcijom(
@@ -808,7 +695,7 @@ if is_admin:
             else:
                 f_klijent_2 = ""
                 f_mesto_kl_2 = ""
-            
+
             r4_1, r4_2, r4_3 = st.columns([1.4, 1.4, 2.4])
             f_mesto_kont = selectbox_sa_opcijom(
                 r4_1,
@@ -895,81 +782,75 @@ if is_admin:
 
                 if greske:
                     st.error("Obavezna polja nisu popunjena: " + ", ".join(greske))
-                else:
-                    osiguraj_klijenta_i_mesto_u_bazi(df_klijenti, f_klijent, f_mesto_kl, glavna_fil_k1)
-                    if dupla_nominacija:
-                        osiguraj_klijenta_i_mesto_u_bazi(df_klijenti, f_klijent_2, f_mesto_kl_2, glavna_fil_k2)
-                    osiguraj_klijenta_i_mesto_u_bazi(df_klijenti, f_mesto_kont, f_mesto, glavna_fil_mk)
-
-                    if stari is None:
-                        kandidat_br = generisi_sledeci_broj_posla(df_svi, f_dat)
-                        kandidat_podaci = {
-                            "Br_posla": kandidat_br,
-                            "Datum": f_dat,
-                            "Inspektor": f_insp.strip(),
-                            "Vrsta_posla": f_vrsta_p.strip(),
-                            "Vrsta_robe": f_vrsta_r.strip(),
-                            "Roba": f_roba.strip(),
-                            "Klijent": f_klijent.strip(),
-                            "Mesto_klijenta": f_mesto_kl.strip(),
-                            "Klijent_2": f_klijent_2.strip() if dupla_nominacija else "",
-                            "Mesto_klijenta_2": f_mesto_kl_2.strip() if dupla_nominacija else "",
-                            "Mesto_kontrole": f_mesto_kont.strip(),
-                            "Mesto": f_mesto.strip(),
-                            "Status_naloga": "Otvoren",
-                            "Izvoz": f_izvoz,
-                            "Napomena": f_napomena.strip(),
+                elif stari is None:
+                    kandidat_br = generisi_sledeci_broj_posla(df_svi, f_dat)
+                    kandidat_podaci = {
+                        "Br_posla": kandidat_br,
+                        "Datum": f_dat,
+                        "Inspektor": f_insp.strip(),
+                        "Vrsta_posla": f_vrsta_p.strip(),
+                        "Vrsta_robe": f_vrsta_r.strip(),
+                        "Roba": f_roba.strip(),
+                        "Klijent": f_klijent.strip(),
+                        "Mesto_klijenta": f_mesto_kl.strip(),
+                        "Klijent_2": f_klijent_2.strip() if dupla_nominacija else "",
+                        "Mesto_klijenta_2": f_mesto_kl_2.strip() if dupla_nominacija else "",
+                        "Mesto_kontrole": f_mesto_kont.strip(),
+                        "Mesto": f_mesto.strip(),
+                        "Status_naloga": "Otvoren",
+                        "Izvoz": f_izvoz,
+                        "Napomena": f_napomena.strip(),
+                    }
+                    dupl = pronadji_duplikat_naloga(df_svi, {**kandidat_podaci, "Br_posla": ""})
+                    if dupl is not None:
+                        st.session_state["postojeći_duplikat_nalog"] = {
+                            "Br_posla": val_str(dupl, "Br_posla"),
+                            "Datum": dupl.get("Datum"),
+                            "Status_naloga": val_str(dupl, "Status_naloga"),
+                            "Inspektor": val_str(dupl, "Inspektor", ""),
+                            "Vrsta_posla": val_str(dupl, "Vrsta_posla", ""),
+                            "Vrsta_robe": val_str(dupl, "Vrsta_robe", ""),
+                            "Roba": val_str(dupl, "Roba", ""),
+                            "Klijent": val_str(dupl, "Klijent", ""),
+                            "Mesto_klijenta": val_str(dupl, "Mesto_klijenta", ""),
+                            "Klijent_2": val_str(dupl, "Klijent_2", ""),
+                            "Mesto_klijenta_2": val_str(dupl, "Mesto_klijenta_2", ""),
+                            "Mesto_kontrole": val_str(dupl, "Mesto_kontrole", ""),
+                            "Mesto": val_str(dupl, "Mesto", ""),
+                            "Izvoz": val_str(dupl, "Izvoz", ""),
+                            "Napomena": val_str(dupl, "Napomena", ""),
                         }
-                        dupl = pronadji_duplikat_naloga(df_svi, {**kandidat_podaci, "Br_posla": ""})
-                        if dupl is not None:
-                            st.session_state["postojeći_duplikat_nalog"] = {
-                                "Br_posla": val_str(dupl, "Br_posla"),
-                                "Datum": dupl.get("Datum"),
-                                "Status_naloga": val_str(dupl, "Status_naloga"),
-                                "Inspektor": val_str(dupl, "Inspektor", ""),
-                                "Vrsta_posla": val_str(dupl, "Vrsta_posla", ""),
-                                "Vrsta_robe": val_str(dupl, "Vrsta_robe", ""),
-                                "Roba": val_str(dupl, "Roba", ""),
-                                "Klijent": val_str(dupl, "Klijent", ""),
-                                "Mesto_klijenta": val_str(dupl, "Mesto_klijenta", ""),
-                                "Klijent_2": val_str(dupl, "Klijent_2", ""),
-                                "Mesto_klijenta_2": val_str(dupl, "Mesto_klijenta_2", ""),
-                                "Mesto_kontrole": val_str(dupl, "Mesto_kontrole", ""),
-                                "Mesto": val_str(dupl, "Mesto", ""),
-                                "Izvoz": val_str(dupl, "Izvoz", ""),
-                                "Napomena": val_str(dupl, "Napomena", ""),
-                            }
-                            st.session_state["prikazi_formu_bp"] = False
-                            st.rerun()
-                        else:
-                            st.session_state["nacrt_novi_nalog"] = kandidat_podaci
-                            st.session_state["prikazi_formu_bp"] = False
-                            st.rerun()
+                        st.session_state["prikazi_formu_bp"] = False
+                        st.rerun()
                     else:
-                        izmena_info = stari["Izmena_statusa"] if "Izmena_statusa" in stari else None
-                        if val_str(stari, "Status_naloga", "") != f_status:
-                            izmena_info = f"{f_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
-                        izvoz_db = "Izvoz" if f_izvoz == "Da" else ""
-                        ok = execute_db(
-                            """UPDATE Brojevi_posla SET
-                               Br_posla=%s, Datum=%s, Inspektor=%s, Vrsta_posla=%s, Vrsta_robe=%s, Roba=%s,
-                               Klijent=%s, Mesto_klijenta=%s, Klijent_2=%s, Mesto_klijenta_2=%s,
-                               Mesto_kontrole=%s, Mesto=%s, Status_naloga=%s, Izvoz=%s, Napomena=%s, Izmena_statusa=%s
-                               WHERE id=%s""",
-                            (
-                                f_br.strip(), f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
-                                f_klijent.strip(), f_mesto_kl.strip(),
-                                f_klijent_2.strip() if dupla_nominacija else "",
-                                f_mesto_kl_2.strip() if dupla_nominacija else "",
-                                f_mesto_kont.strip(), f_mesto.strip(), f_status, izvoz_db, f_napomena.strip(),
-                                izmena_info, int(edit_id)
-                            )
+                        st.session_state["nacrt_novi_nalog"] = kandidat_podaci
+                        st.session_state["prikazi_formu_bp"] = False
+                        st.rerun()
+                else:
+                    izmena_info = stari["Izmena_statusa"] if "Izmena_statusa" in stari else None
+                    if val_str(stari, "Status_naloga", "") != f_status:
+                        izmena_info = f"{f_status} - {ime_korisnika} ({datetime.now().strftime('%d.%m.%Y. %H:%M')})"
+                    izvoz_db = "Izvoz" if f_izvoz == "Da" else ""
+                    ok = execute_db(
+                        """UPDATE Brojevi_posla SET
+                           Br_posla=%s, Datum=%s, Inspektor=%s, Vrsta_posla=%s, Vrsta_robe=%s, Roba=%s,
+                           Klijent=%s, Mesto_klijenta=%s, Klijent_2=%s, Mesto_klijenta_2=%s,
+                           Mesto_kontrole=%s, Mesto=%s, Status_naloga=%s, Izvoz=%s, Napomena=%s, Izmena_statusa=%s
+                           WHERE id=%s""",
+                        (
+                            f_br.strip(), f_dat, f_insp.strip(), f_vrsta_p.strip(), f_vrsta_r.strip(), f_roba.strip(),
+                            f_klijent.strip(), f_mesto_kl.strip(),
+                            f_klijent_2.strip() if dupla_nominacija else "",
+                            f_mesto_kl_2.strip() if dupla_nominacija else "",
+                            f_mesto_kont.strip(), f_mesto.strip(), f_status, izvoz_db, f_napomena.strip(),
+                            izmena_info, int(edit_id)
                         )
-                        if ok:
-                            st.session_state["prikazi_formu_bp"] = False
-                            st.session_state["edit_bp_id"] = None
-                            st.success(f"✅ Nalog {f_br.strip()} je uspešno sačuvan!")
-                            st.rerun()
+                    )
+                    if ok:
+                        st.session_state["prikazi_formu_bp"] = False
+                        st.session_state["edit_bp_id"] = None
+                        st.success(f"✅ Nalog {f_br.strip()} je uspešno sačuvan!")
+                        st.rerun()
 
 st.markdown("---")
 if df_svi.empty:
