@@ -1,15 +1,16 @@
-import streamlit as st
-import pandas as pd
 import io
-import re
-import os
 import json
-from google.oauth2.credentials import Credentials
+import os
+import re
+import pandas as pd
+import streamlit as st
 from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
-from db_utils import run_query, execute_db
-from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMIN_NAJVISI
+
+from db_utils import execute_db, run_query
+from pristup import NIVO_ADMIN_NAJVISI, NIVO_SARADNIK, proveri_pristup
 
 st.set_page_config(page_title="Standardi i Norme - BV Sistem", layout="wide")
 
@@ -197,6 +198,17 @@ def poklapa_se_sa_upitom(norm_tekst_reda, sirov_upit):
         return False
 
     return all(proveri_jedan_pojam(deo) for deo in delovi)
+
+
+def formatiraj_akreditaciju(val):
+    s = str(val or "").strip().lower()
+    if not s or s == "-":
+        return "-"
+    if any(k in s for k in ["nisu", "nije", "neakredit"]) or s in {"ne", "0", "false", "no"}:
+        return "🔴 Ne"
+    if "akredit" in s or s in {"da", "1", "true", "yes"}:
+        return "🟢 Da"
+    return f"⚪ {val}"
 
 
 st.title("📜 Važeći standardi i norme")
@@ -589,26 +601,17 @@ else:
         else:
             status_prikaz = status
 
-        akr_low = akreditovan_raw.lower()
-        if "nisu" in akr_low or "nije" in akr_low or "ne" == akr_low or "neakredit" in akr_low:
-            tekst_akr = "Nisu akreditovani" if ("neakredit" in akr_low or "nije" in akr_low) else akreditovan_raw
-            akr_prikaz = f"<span style='color:#d93025; font-weight:bold;'>{tekst_akr}</span>"
-        elif "akredit" in akr_low or "da" == akr_low:
-            akr_prikaz = f"<span style='color:#188038; font-weight:bold;'>{akreditovan_raw}</span>"
-        else:
-            akr_prikaz = akreditovan_raw
+        akr_prikaz = formatiraj_akreditaciju(akreditovan_raw)
 
         with st.container(border=True):
-            cols = st.columns([1.0, 2.4, 0.7, 0.9, 1.0, 1.1, 1.1, 1.6, 0.5] if is_admin else [1.1, 2.7, 0.7, 1.0, 1.1, 1.2, 1.1, 1.2])
+            cols = st.columns([1.2, 0.9, 1.1, 1.3, 1.1, 1.6, 0.5] if is_admin else [1.3, 1.0, 1.2, 1.4, 1.2, 1.4])
             cols[0].markdown(f"**Vrsta:**<br>{vrsta}", unsafe_allow_html=True)
-            cols[1].markdown(f"**Broj i naziv:**<br>**{broj_naziv}**", unsafe_allow_html=True)
-            cols[2].markdown(f"**Verzija:**<br>{verzija}", unsafe_allow_html=True)
-            cols[3].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
-            cols[4].markdown(f"**Obim:**<br>{obim}", unsafe_allow_html=True)
-            cols[5].markdown(f"**Primena:**<br>{primena}", unsafe_allow_html=True)
-            cols[6].markdown(f"**Akreditovan:**<br>{akr_prikaz}", unsafe_allow_html=True)
+            cols[1].markdown(f"**Verzija:**<br>{verzija}", unsafe_allow_html=True)
+            cols[2].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
+            cols[3].markdown(f"**Primena:**<br>{primena}", unsafe_allow_html=True)
+            cols[4].markdown(f"**Akreditovan:**<br>**{akr_prikaz}**", unsafe_allow_html=True)
 
-            with cols[7]:
+            with cols[5]:
                 if link_dok.startswith("http"):
                     st.link_button("👁️ Pregled", link_dok, help="Pregled dokumenta", use_container_width=True)
                 else:
@@ -631,11 +634,13 @@ else:
                         st.caption("Nema fajla")
 
             if is_admin:
-                with cols[8]:
-                    if st.button("✏️", key=f"edit_std_{dok_id}", help="Izmeni dokument"):
+                with cols[6]:
+                    if st.button("✏️", key=f"edit_std_{dok_id}", help="Izmeni dokument", use_container_width=True):
                         st.session_state["edit_standard_id"] = dok_id
                         st.session_state["prikazi_formu_standard"] = True
                         st.rerun()
 
+            st.markdown(f"**Broj i naziv:** {broj_naziv}")
+            st.markdown(f"**Obim:** {obim}")
             st.markdown(f"**Opis / svrha:** {opis_svrha}")
             st.caption(f"🌾 Kulture: {kulture_tagovi}" + (f"  |  📝 Napomena: {napomena}" if napomena else ""))
