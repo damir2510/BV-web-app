@@ -56,7 +56,6 @@ if not st.session_state['ulogovan']:
     st.write("Unesite podatke za pristup sistemu evidencije.")
     st.markdown("---")
     col1, col2, col3 = st.columns([1.8, 2.4, 1.8])
-
 with col2:
     st.markdown(
         """
@@ -87,7 +86,6 @@ with col2:
     st.text_input("Lozinka:", type="password", key="lozinka_input", on_change=izvrsi_prijava)
     if st.button("🚀 PRIJAVI SE", use_container_width=True, type="primary"):
         izvrsi_prijava()
-
 else:
     pg = st.navigation([p_pocetna, p_oprema, p_mapa, p_brojevi, p_standardi, p_uputstva, p_kulture, p_profil, p_obrasci])
     pg.run()
