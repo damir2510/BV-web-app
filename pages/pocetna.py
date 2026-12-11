@@ -57,13 +57,13 @@ st.markdown("""
 
 nivo = proveri_pristup(NIVO_GOST)
 is_admin = nivo >= NIVO_ADMIN_NAJVISI
-ime_korisnika = st.session_state.get('ime_korisnika', 'Korisnik')
+ime_korisnika = st.session_state.get("ime_korisnika", "Korisnik")
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 st.sidebar.caption(f"Nivo: {naziv_uloge(nivo)}")
 
 if st.sidebar.button("🚪 Odjavi se", use_container_width=True):
-    st.session_state['ulogovan'] = False
+    st.session_state["ulogovan"] = False
     if "sesija" in st.query_params:
         del st.query_params["sesija"]
     st.rerun()
@@ -87,6 +87,7 @@ if nivo >= NIVO_SARADNIK:
     moduli.append(("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", None, "Stranica 'Procedure' je u pripremi."))
     moduli.append(("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", "pages/uputstva.py", None))
     moduli.append(("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", "pages/obrasci.py", None))
+    moduli.append(("🏢\n\n**BAZA KLIJENATA**\n\nPregled, mesta i filijale", "pages/klijenti.py", None))
 else:
     st.info("👁️ Prijavljeni ste kao **Gost**. Trenutno nemate pristup poslovnim modulima — u levom meniju možete urediti svoj profil.")
 
@@ -117,4 +118,4 @@ if is_admin:
     if st.button("🌾\n\n **Dodaj izmeni kulture** \n\nKulture, kategorije i vidljivost u nalozima", use_container_width=True):
         st.switch_page("pages/kulture.py")
 
-st.markdown('</div>', unsafe_allow_html=True)
+st.markdown("</div>", unsafe_allow_html=True)
