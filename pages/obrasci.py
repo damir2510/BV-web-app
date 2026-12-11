@@ -24,10 +24,18 @@ st.markdown(
         [data-testid="stSidebarNav"] ul { display: none; }
         .obrazac-naslov {
             font-weight: 700;
-            font-size: 1rem;
+            font-size: 0.85rem;
+            line-height: 1.25;
             text-align: center;
-            margin-bottom: 0.45rem;
+            margin-bottom: 0.35rem;
+            word-break: break-word;
         }
+        div[data-testid="stVerticalBlockBorderWrapper"] a[data-testid="stBaseLinkButton-secondary"],
+        div[data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-secondary"] {
+            font-size: 0.78rem !important;
+            padding: 0.25rem 0.35rem !important;
+            min-height: 2rem !important;
+}
     </style>
     """,
     unsafe_allow_html=True,
@@ -480,7 +488,7 @@ st.markdown("---")
 if not obrasci:
     st.info("Trenutno nema dodatih obrazaca.")
 else:
-    KOLONE_PO_REDU = 3
+    KOLONE_PO_REDU = 6
     for i in range(0, len(obrasci), KOLONE_PO_REDU):
         red = obrasci[i : i + KOLONE_PO_REDU]
         cols = st.columns(KOLONE_PO_REDU)
