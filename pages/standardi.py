@@ -40,20 +40,53 @@ st.markdown("""
             scrollbar-color: rgba(100, 116, 139, 0.85) rgba(148, 163, 184, 0.25);
         }
 
-        /* Zbijeniji prikaz redova unutar kartice */
+        /* Zbijeniji vertikalni razmaci i kompaktnija dugmad unutar kartice */
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            padding-top: 0.45rem !important;
+            padding-bottom: 0.45rem !important;
+            margin-bottom: 0.45rem !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stVerticalBlock"] {
+            gap: 0.12rem !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stHorizontalBlock"] {
+            margin-bottom: 0px !important;
+            padding-bottom: 0px !important;
+            gap: 0.3rem !important;
+            align-items: center !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] a[data-testid="stBaseLinkButton-secondary"],
+        div[data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-secondary"] {
+            min-height: 1.85rem !important;
+            height: 1.85rem !important;
+            padding: 0.1rem 0.45rem !important;
+            font-size: 0.82rem !important;
+            line-height: 1.1 !important;
+        }
         .std-jedan-red {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            line-height: 1.35;
+            line-height: 1.2;
+            font-size: 0.92rem;
+            margin: 0 !important;
+            padding: 0 !important;
         }
         .std-red-tekst {
-            margin: 2px 0 !important;
-            line-height: 1.35 !important;
+            margin: 1px 0 !important;
+            padding: 0 !important;
+            line-height: 1.22 !important;
+            font-size: 0.92rem;
         }
-        div[data-testid="stCaptionContainer"] {
-            margin-top: 2px !important;
+        div[data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stCaptionContainer"] {
+            margin-top: 1px !important;
             margin-bottom: 0px !important;
+            line-height: 1.2 !important;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stCaptionContainer"] p {
+            margin: 0 !important;
+            line-height: 1.2 !important;
+            font-size: 0.82rem !important;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -648,9 +681,9 @@ else:
 
         with st.container(border=True):
             cols = (
-                st.columns([1.0, 2.0, 1.4, 1.2, 1.5, 0.5])
+                st.columns([1.0, 2.25, 1.35, 1.2, 1.2, 0.42])
                 if is_admin
-                else st.columns([1.05, 2.15, 1.45, 1.25, 1.5])
+                else st.columns([1.05, 2.35, 1.4, 1.25, 1.25])
             )
             cols[0].markdown(f"<div class='std-jedan-red'><b>{vrsta}</b></div>", unsafe_allow_html=True)
             cols[1].markdown(f"<div class='std-jedan-red'><b>Verzija:</b> {verzija}</div>", unsafe_allow_html=True)
@@ -686,7 +719,7 @@ else:
                         st.session_state["prikazi_formu_standard"] = True
                         st.rerun()
 
-            st.markdown(f"<div class='std-red-tekst'><b>Obim:</b> {obim} &nbsp;|&nbsp; <b>Primena:</b> {primena}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='std-red-tekst'><b>Obim:</b> {obim} &nbsp;&nbsp;&nbsp; <b>Primena:</b> {primena}</div>", unsafe_allow_html=True)
             st.markdown(f"<div class='std-red-tekst'><b>Naziv:</b> {broj_naziv}</div>", unsafe_allow_html=True)
             st.markdown(f"<div class='std-red-tekst'><b>Opis / svrha:</b> {opis_svrha}</div>", unsafe_allow_html=True)
-            st.caption(f"🌾 Kulture: {kulture_tagovi}" + (f"  |  📝 Napomena: {napomena}" if napomena else ""))
+            st.caption(f"🌾 Obuhvata: {kulture_tagovi}" + (f"  |  📝 Napomena: {napomena}" if napomena else ""))
