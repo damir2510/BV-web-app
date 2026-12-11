@@ -55,12 +55,39 @@ if not st.session_state['ulogovan']:
     st.title("👋 BV Web App")
     st.write("Unesite podatke za pristup sistemu evidencije.")
     st.markdown("---")
-    col1, col2, col3 = st.columns([1, 2, 1])
-    with col2:
-        st.text_input("Korisničko ime:", key="korisnik_input")
-        st.text_input("Lozinka:", type="password", key="lozinka_input", on_change=izvrsi_prijava)
-        if st.button("🚀 PRIJAVI SE", use_container_width=True, type="primary"):
-            izvrsi_prijava()
+    col1, col2, col3 = st.columns([1.8, 2.4, 1.8])
+
+with col2:
+    st.markdown(
+        """
+        <style>
+            div[data-testid="stTextInput"] > div > div {
+                min-height: 2.3rem !important;
+                height: 2.3rem !important;
+            }
+            div[data-testid="stTextInput"] input {
+                padding-top: 0.25rem !important;
+                padding-bottom: 0.25rem !important;
+                font-size: 0.9rem !important;
+            }
+            div[data-testid="stTextInput"] {
+                margin-bottom: 0.4rem !important;
+            }
+            button[kind="primary"] {
+                min-height: 2.4rem !important;
+                height: 2.4rem !important;
+                padding-top: 0.25rem !important;
+                padding-bottom: 0.25rem !important;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.text_input("Korisničko ime:", key="korisnik_input")
+    st.text_input("Lozinka:", type="password", key="lozinka_input", on_change=izvrsi_prijava)
+    if st.button("🚀 PRIJAVI SE", use_container_width=True, type="primary"):
+        izvrsi_prijava()
+
 else:
     pg = st.navigation([p_pocetna, p_oprema, p_mapa, p_brojevi, p_standardi, p_uputstva, p_kulture, p_profil, p_obrasci])
     pg.run()
