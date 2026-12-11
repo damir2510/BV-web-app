@@ -17,6 +17,44 @@ st.set_page_config(page_title="Standardi i Norme - BV Sistem", layout="wide")
 st.markdown("""
     <style>
         [data-testid="stSidebarNav"] ul { display: none; }
+
+        /* Pojačan desni i horizontalni klizač */
+        ::-webkit-scrollbar {
+            width: 16px !important;
+            height: 16px !important;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(148, 163, 184, 0.25) !important;
+            border-radius: 8px !important;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.85) !important;
+            border-radius: 8px !important;
+            border: 3px solid rgba(148, 163, 184, 0.25) !important;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(71, 85, 105, 0.98) !important;
+        }
+        * {
+            scrollbar-width: auto;
+            scrollbar-color: rgba(100, 116, 139, 0.85) rgba(148, 163, 184, 0.25);
+        }
+
+        /* Zbijeniji prikaz redova unutar kartice */
+        .std-jedan-red {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.35;
+        }
+        .std-red-tekst {
+            margin: 2px 0 !important;
+            line-height: 1.35 !important;
+        }
+        div[data-testid="stCaptionContainer"] {
+            margin-top: 2px !important;
+            margin-bottom: 0px !important;
+        }
     </style>
 """, unsafe_allow_html=True)
 
@@ -198,6 +236,18 @@ def poklapa_se_sa_upitom(norm_tekst_reda, sirov_upit):
         return False
 
     return all(proveri_jedan_pojam(deo) for deo in delovi)
+
+
+def formatiraj_status(val):
+    s = str(val or "").strip()
+    if not s or s == "-":
+        return "-"
+    sl = s.lower()
+    if "nevažeć" in sl or "nevazec" in sl:
+        return f"🔴 {s}"
+    if "važeć" in sl or "vazec" in sl:
+        return f"🟢 {s}"
+    return f"⚪ {s}"
 
 
 def formatiraj_akreditaciju(val):
@@ -579,39 +629,35 @@ if df_rez.empty:
 else:
     for _, red in df_rez.iterrows():
         dok_id = int(red["id"])
-        vrsta = str(red["Vrsta_dokumenta"]) if pd.notna(red["Vrsta_dokumenta"]) else "-"
+        vrsta = str(red["Vrsta_dokumenta"]).strip() if pd.notna(red["Vrsta_dokumenta"]) and str(red["Vrsta_dokumenta"]).strip() else "-"
         broj_raw = str(red["Broj_Ime"]).strip() if pd.notna(red["Broj_Ime"]) else ""
         naziv_raw = str(red["Naziv"]).strip() if pd.notna(red["Naziv"]) else ""
-        broj_naziv = str(red["Broj_i_Naziv"]) if pd.notna(red["Broj_i_Naziv"]) else "-"
-        verzija = str(red["Verzija"]) if pd.notna(red["Verzija"]) and str(red["Verzija"]).strip() else "-"
-        status = str(red["Vazeci_Nevazeci"]) if pd.notna(red["Vazeci_Nevazeci"]) and str(red["Vazeci_Nevazeci"]).strip() else "-"
-        obim = str(red["Obim"]) if pd.notna(red["Obim"]) and str(red["Obim"]).strip() else "-"
-        primena = str(red["Primena"]) if pd.notna(red["Primena"]) and str(red["Primena"]).strip() else "-"
+        broj_naziv = str(red["Broj_i_Naziv"]).strip() if pd.notna(red["Broj_i_Naziv"]) and str(red["Broj_i_Naziv"]).strip() else "-"
+        verzija = str(red["Verzija"]).strip() if pd.notna(red["Verzija"]) and str(red["Verzija"]).strip() else "-"
+        status = str(red["Vazeci_Nevazeci"]).strip() if pd.notna(red["Vazeci_Nevazeci"]) and str(red["Vazeci_Nevazeci"]).strip() else "-"
+        obim = str(red["Obim"]).strip() if pd.notna(red["Obim"]) and str(red["Obim"]).strip() else "-"
+        primena = str(red["Primena"]).strip() if pd.notna(red["Primena"]) and str(red["Primena"]).strip() else "-"
         akreditovan_raw = str(red["Akreditovan"]).strip() if pd.notna(red["Akreditovan"]) and str(red["Akreditovan"]).strip() else "-"
-        opis_svrha = str(red["Opis_svrha"]) if pd.notna(red["Opis_svrha"]) and str(red["Opis_svrha"]).strip() else "Nema unetog opisa svrhe."
-        napomena = str(red["Napomena"]) if pd.notna(red["Napomena"]) and str(red["Napomena"]).strip() else ""
+        opis_svrha = str(red["Opis_svrha"]).strip() if pd.notna(red["Opis_svrha"]) and str(red["Opis_svrha"]).strip() else "Nema unetog opisa svrhe."
+        napomena = str(red["Napomena"]).strip() if pd.notna(red["Napomena"]) and str(red["Napomena"]).strip() else ""
         link_dok = str(red["Link_dokumenta"]).strip() if "Link_dokumenta" in red and pd.notna(red["Link_dokumenta"]) else ""
         kulture_tagovi = ", ".join(red["Povezane_Kulture"]) if red["Povezane_Kulture"] else "Nije vezano za kulturu"
 
-        st_low = status.lower()
-        if "nevažeć" in st_low or "nevazec" in st_low:
-            status_prikaz = f"🔴 {status}"
-        elif "važeć" in st_low or "vazec" in st_low:
-            status_prikaz = f"🟢 {status}"
-        else:
-            status_prikaz = status
-
+        status_prikaz = formatiraj_status(status)
         akr_prikaz = formatiraj_akreditaciju(akreditovan_raw)
 
         with st.container(border=True):
-            cols = st.columns([1.2, 0.9, 1.1, 1.3, 1.1, 1.6, 0.5] if is_admin else [1.3, 1.0, 1.2, 1.4, 1.2, 1.4])
-            cols[0].markdown(f"**Vrsta:**<br>{vrsta}", unsafe_allow_html=True)
-            cols[1].markdown(f"**Verzija:**<br>{verzija}", unsafe_allow_html=True)
-            cols[2].markdown(f"**Status:**<br>{status_prikaz}", unsafe_allow_html=True)
-            cols[3].markdown(f"**Primena:**<br>{primena}", unsafe_allow_html=True)
-            cols[4].markdown(f"**Akreditovan:**<br>**{akr_prikaz}**", unsafe_allow_html=True)
+            cols = (
+                st.columns([1.0, 2.0, 1.4, 1.2, 1.5, 0.5])
+                if is_admin
+                else st.columns([1.05, 2.15, 1.45, 1.25, 1.5])
+            )
+            cols[0].markdown(f"<div class='std-jedan-red'><b>{vrsta}</b></div>", unsafe_allow_html=True)
+            cols[1].markdown(f"<div class='std-jedan-red'><b>Verzija:</b> {verzija}</div>", unsafe_allow_html=True)
+            cols[2].markdown(f"<div class='std-jedan-red'><b>Status:</b> {status_prikaz}</div>", unsafe_allow_html=True)
+            cols[3].markdown(f"<div class='std-jedan-red'><b>Akreditovan:</b> {akr_prikaz}</div>", unsafe_allow_html=True)
 
-            with cols[5]:
+            with cols[4]:
                 if link_dok.startswith("http"):
                     st.link_button("👁️ Pregled", link_dok, help="Pregled dokumenta", use_container_width=True)
                 else:
@@ -634,13 +680,13 @@ else:
                         st.caption("Nema fajla")
 
             if is_admin:
-                with cols[6]:
+                with cols[5]:
                     if st.button("✏️", key=f"edit_std_{dok_id}", help="Izmeni dokument", use_container_width=True):
                         st.session_state["edit_standard_id"] = dok_id
                         st.session_state["prikazi_formu_standard"] = True
                         st.rerun()
 
-            st.markdown(f"**Broj i naziv:** {broj_naziv}")
-            st.markdown(f"**Obim:** {obim}")
-            st.markdown(f"**Opis / svrha:** {opis_svrha}")
+            st.markdown(f"<div class='std-red-tekst'><b>Obim:</b> {obim} &nbsp;|&nbsp; <b>Primena:</b> {primena}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='std-red-tekst'><b>Naziv:</b> {broj_naziv}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='std-red-tekst'><b>Opis / svrha:</b> {opis_svrha}</div>", unsafe_allow_html=True)
             st.caption(f"🌾 Kulture: {kulture_tagovi}" + (f"  |  📝 Napomena: {napomena}" if napomena else ""))
