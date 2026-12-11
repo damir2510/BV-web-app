@@ -1,13 +1,18 @@
-import streamlit as st
-import pandas as pd
 import io
+import json
+import os
 import re
 from datetime import datetime
+import pandas as pd
+import streamlit as st
+from google.auth.transport.requests import Request
 from google.oauth2 import service_account
+from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseUpload 
-from db_utils import run_query, execute_db
-from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMIN_NAJVISI
+from googleapiclient.http import MediaIoBaseUpload
+
+from db_utils import execute_db, run_query
+from pristup import NIVO_ADMIN_NAJVISI, NIVO_SARADNIK, proveri_pristup
 
 st.set_page_config(page_title="Tehnička Uputstva - BV Sistem", layout="wide")
 st.markdown("""
@@ -25,7 +30,6 @@ st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
     st.switch_page("pages/pocetna.py")
 
-
 execute_db("""
     CREATE TABLE IF NOT EXISTS uputstva_aparata (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -37,20 +41,35 @@ execute_db("""
     )
 """)
 
-ROOT_DRIVE_FOLDER_ID = "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P"
+ROOT_DRIVE_FOLDER_ID = os.getenv("GLAVNI_DRIVE_FOLDER_ID", "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P")
+SCOPES = ["https://www." + "googleapis." + "com/auth/drive"]
+
 
 def get_drive_service():
-    creds_dict = dict(st.secrets["gcp_service_account"])
-    creds = service_account.Credentials.from_service_account_info(
-        creds_dict, scopes=['https://googleapis.com']
-    )
-    return build('drive', 'v3', credentials=creds)
+    token_json_str = os.getenv("GOOGLE_TOKEN_JSON", "").strip()
+    if token_json_str:
+        info = json.loads(token_json_str)
+        creds = Credentials.from_authorized_user_info(info, SCOPES)
+        if creds and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+        return build("drive", "v3", credentials=creds)
+
+    if "gcp_service_account" in st.secrets:
+        creds_dict = dict(st.secrets["gcp_service_account"])
+        creds = service_account.Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
+        return build("drive", "v3", credentials=creds)
+
+    raise RuntimeError("Nisu podešeni kredencijali za Google Drive (GOOGLE_TOKEN_JSON ili gcp_service_account).")
+
 
 def get_or_create_uputstva_folder(service):
-    query = f"name='Uputstva' and '{ROOT_DRIVE_FOLDER_ID}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
+    query = (
+        f"name='Uputstva' and '{ROOT_DRIVE_FOLDER_ID}' in parents "
+        f"and mimeType='application/vnd.google-apps.folder' and trashed=false"
+    )
     res = service.files().list(q=query, fields="files(id)").execute().get('files', [])
     if res:
-        return res['id']
+        return res[0]['id']
     meta = {
         'name': 'Uputstva',
         'mimeType': 'application/vnd.google-apps.folder',
@@ -58,6 +77,7 @@ def get_or_create_uputstva_folder(service):
     }
     folder = service.files().create(body=meta, fields='id').execute()
     return folder.get('id')
+
 
 def upload_uputstvo_na_drive(uploaded_file, model_aparata, naziv_dok):
     service = get_drive_service()
@@ -73,24 +93,14 @@ def upload_uputstvo_na_drive(uploaded_file, model_aparata, naziv_dok):
     service.permissions().create(fileId=fajl['id'], body={'type': 'anyone', 'role': 'reader'}).execute()
     return fajl.get('webViewLink')
 
-def izvuci_file_id(link):
-    if not link:
-        return None
-    m = re.search(r'/d/([a-zA-Z0-9_-]+)', str(link))
-    if m:
-        return m.group(1)
-    m2 = re.search(r'id=([a-zA-Z0-9_-]+)', str(link))
-    return m2.group(1) if m2 else None
 
-def napravi_download_link(link):
-    file_id = izvuci_file_id(link)
-    if file_id:
-        return f"https://google.com{file_id}"
-    return str(link) if link else ""
 st.title("📖 Tehnička i radna uputstva za aparate")
 
 df_up = run_query("SELECT * FROM uputstva_aparata ORDER BY naziv_proizvodjac ASC, id DESC")
-df_oprema = run_query("SELECT DISTINCT naziv_proizvodjac FROM oprema WHERE naziv_proizvodjac IS NOT NULL AND TRIM(naziv_proizvodjac) != '' ORDER BY naziv_proizvodjac ASC")
+df_oprema = run_query(
+    "SELECT DISTINCT naziv_proizvodjac FROM oprema "
+    "WHERE naziv_proizvodjac IS NOT NULL AND TRIM(naziv_proizvodjac) != '' ORDER BY naziv_proizvodjac ASC"
+)
 
 if is_admin:
     if "prikazi_novo_uputstvo" not in st.session_state:
@@ -116,8 +126,13 @@ if is_admin:
             )
             nova_vrsta = c2.text_input("Ili upiši novu vrstu / model aparata (ako nije na listi):")
 
-            naziv_dok = st.text_input("Naziv fajla / uputstva * (npr. Korisničko uputstvo SRB, Kalibracija, Servisni priručnik):")
-            fajl_up = st.file_uploader("Izaberi fajl uputstva * (PDF, DOCX, XLSX, JPG, PNG):", type=["pdf", "docx", "doc", "xlsx", "xls", "jpg", "jpeg", "png"])
+            naziv_dok = st.text_input(
+                "Naziv fajla / uputstva * (npr. Korisničko uputstvo SRB, Kalibracija, Servisni priručnik):"
+            )
+            fajl_up = st.file_uploader(
+                "Izaberi fajl uputstva * (PDF, DOCX, XLSX, JPG, PNG):",
+                type=["pdf", "docx", "doc", "xlsx", "xls", "jpg", "jpeg", "png"]
+            )
 
             b1, b2 = st.columns(2)
             sacuvaj = b1.form_submit_button("💾 Sačuvaj i otpremi na Google Drive", type="primary", use_container_width=True)
@@ -128,7 +143,11 @@ if is_admin:
                 st.rerun()
 
             if sacuvaj:
-                konacna_vrsta = nova_vrsta.strip() if nova_vrsta.strip() else (izabrana_vrsta if izabrana_vrsta != "-- Izaberi postojeći aparat --" else "")
+                konacna_vrsta = (
+                    nova_vrsta.strip()
+                    if nova_vrsta.strip()
+                    else (izabrana_vrsta if izabrana_vrsta != "-- Izaberi postojeći aparat --" else "")
+                )
                 if not konacna_vrsta:
                     st.error("Moraš izabrati postojeću vrstu aparata ili upisati novu!")
                 elif not naziv_dok.strip():
@@ -141,7 +160,8 @@ if is_admin:
                             drive_link = upload_uputstvo_na_drive(fajl_up, konacna_vrsta, naziv_dok.strip())
                             danas = datetime.now().strftime("%d.%m.%Y.")
                             ok = execute_db(
-                                "INSERT INTO uputstva_aparata (naziv_proizvodjac, naziv_fajla, link_dokumenta, datum_unosa, uneo) VALUES (%s, %s, %s, %s, %s)",
+                                "INSERT INTO uputstva_aparata (naziv_proizvodjac, naziv_fajla, link_dokumenta, datum_unosa, uneo) "
+                                "VALUES (%s, %s, %s, %s, %s)",
                                 (konacna_vrsta, naziv_dok.strip(), drive_link, danas, ime_korisnika)
                             )
                             if ok:
@@ -174,29 +194,32 @@ if pretraga_tekst:
         df_filtrirano.astype(str).apply(lambda x: x.str.lower().str.contains(pretraga_tekst, na=False)).any(axis=1)
     ]
 
-# Priprema tabele za prikaz (bez kolone id i datuma dodavanja)
+# Priprema tabele za prikaz (bez kolone id, datuma dodavanja i download kolone)
 df_prikaz = df_filtrirano.copy()
 kolone_za_izbaciti = ["id", "datum_unosa", "datum_dodavanja", "datum"]
 df_prikaz = df_prikaz.drop(columns=[c for c in kolone_za_izbaciti if c in df_prikaz.columns])
 
-kolona_fajl = "naziv_fajla" if "naziv_fajla" in df_prikaz.columns else ("naziv_uputstva" if "naziv_uputstva" in df_prikaz.columns else None)
-kolona_link = "link_dokumenta" if "link_dokumenta" in df_prikaz.columns else ("link_uputstva" if "link_uputstva" in df_prikaz.columns else None)
+kolona_fajl = (
+    "naziv_fajla"
+    if "naziv_fajla" in df_prikaz.columns
+    else ("naziv_uputstva" if "naziv_uputstva" in df_prikaz.columns else None)
+)
+kolona_link = (
+    "link_dokumenta"
+    if "link_dokumenta" in df_prikaz.columns
+    else ("link_uputstva" if "link_uputstva" in df_prikaz.columns else None)
+)
 
 kolone_config = {}
 
 if kolona_fajl and kolona_link:
-    df_prikaz[kolona_fajl] = df_prikaz[kolona_link].apply(
+    df_prikaz["Pregled"] = df_prikaz[kolona_link].apply(
         lambda u: str(u).strip() if str(u).strip().startswith("http") else ""
     )
-    df_prikaz[kolona_link] = df_prikaz[kolona_link].apply(napravi_download_link)
-
-    kolone_config[kolona_fajl] = st.column_config.LinkColumn(
+    df_prikaz = df_prikaz.drop(columns=[kolona_link])
+    kolone_config["Pregled"] = st.column_config.LinkColumn(
         "Pregled",
         display_text="👁️"
-    )
-    kolone_config[kolona_link] = st.column_config.LinkColumn(
-        "Download",
-        display_text="⬇️"
     )
 
 st.subheader(f"📖 Uputstva ({len(df_prikaz)})")
@@ -207,6 +230,7 @@ st.dataframe(
     hide_index=True,
     column_config=kolone_config
 )
+
 if is_admin and not df_filtrirano.empty:
     st.markdown("---")
     st.subheader("✏️ Izmena / Zamena fajla i Brisanje uputstva (Admin)")
@@ -231,7 +255,7 @@ if is_admin and not df_filtrirano.empty:
 
     stari_model = str(stari_red.get("naziv_proizvodjac") or "")
     stari_naziv = str(stari_red.get("naziv_uputstva") or stari_red.get("naziv_fajla") or "")
-    stari_link = str(stari_red.get("link_dokumenta") or "")
+    stari_link = str(stari_red.get("link_dokumenta") or stari_red.get("link_uputstva") or "")
 
     with st.form("form_izmena_uputstva_admin"):
         c_ed1, c_ed2 = st.columns(2)
