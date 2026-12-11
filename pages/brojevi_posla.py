@@ -760,59 +760,77 @@ if is_admin:
             f_izvoz = r2_4.selectbox("Izvoz:", ["Ne", "Da"], index=(1 if tren_izvoz == "Da" else 0), key="bp_izvoz_sb")
 
             r3_1, r3_2, r3_3 = st.columns([1.6, 1.6, 1.3])
-            f_klijent, f_mesto_kl, glavna_fil_k1 = polje_klijenta_i_mesta_bez_medjukoraka(
+            f_klijent = selectbox_sa_opcijom(
                 r3_1,
-                r3_2,
                 "Klijent *:",
-                "Mesto klijenta *:",
                 klijenti_lista,
-                df_klijenti,
-                sva_mesta_lista,
                 val_str(stari, "Klijent", "") if stari is not None else "",
+                "-- Izaberi klijenta --",
+                "bp_klijent",
+            )
+            mesta_k1 = mesta_za_klijenta(df_klijenti, f_klijent, sva_mesta_lista)
+            f_mesto_kl = selectbox_mesta_klijenta(
+                r3_2,
+                "Mesto klijenta *:",
+                mesta_k1,
                 val_str(stari, "Mesto_klijenta", "") if stari is not None else "",
-                prefiks="k1",
+                key=f"bp_mesto_kl_{f_klijent}",
+                podrazumevaj_prvo=bool(f_klijent),
             )
             ima_drugi_kl = (
                 (val_str(stari, "Klijent_2", "") != "-" or val_str(stari, "Mesto_klijenta_2", "") != "-")
-                if stari is not None else False
+                if stari is not None
+                else False
             )
             with r3_3:
                 st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
                 dupla_nominacija = st.checkbox("Dupla nominacija", value=ima_drugi_kl, key="bp_dupla_nom")
-
+            
             if dupla_nominacija:
                 r3b_1, r3b_2 = st.columns(2)
-                f_klijent_2, f_mesto_kl_2, glavna_fil_k2 = polje_klijenta_i_mesta_bez_medjukoraka(
+                f_klijent_2 = selectbox_sa_opcijom(
                     r3b_1,
-                    r3b_2,
                     "Klijent 2 *:",
-                    "Mesto klijenta 2 *:",
                     klijenti_lista,
-                    df_klijenti,
-                    sva_mesta_lista,
                     val_str(stari, "Klijent_2", "") if stari is not None else "",
+                    "-- Izaberi klijenta 2 --",
+                    "bp_klijent_2",
+                )
+                mesta_k2 = mesta_za_klijenta(df_klijenti, f_klijent_2, sva_mesta_lista)
+                f_mesto_kl_2 = selectbox_mesta_klijenta(
+                    r3b_2,
+                    "Mesto klijenta 2 *:",
+                    mesta_k2,
                     val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "",
-                    prefiks="k2",
+                    key=f"bp_mesto_kl_2_{f_klijent_2}",
+                    podrazumevaj_prvo=bool(f_klijent_2),
                 )
             else:
                 f_klijent_2 = ""
                 f_mesto_kl_2 = ""
-                glavna_fil_k2 = False
-
+            
             r4_1, r4_2, r4_3 = st.columns([1.4, 1.4, 2.4])
-            f_mesto_kont, f_mesto, glavna_fil_mk = polje_klijenta_i_mesta_bez_medjukoraka(
+            f_mesto_kont = selectbox_sa_opcijom(
                 r4_1,
-                r4_2,
                 "Mesto kontrole *:",
-                "Mesto *:",
                 klijenti_lista,
-                df_klijenti,
-                sva_mesta_lista,
                 val_str(stari, "Mesto_kontrole", "") if stari is not None else "",
-                val_str(stari, "Mesto", "") if stari is not None else "",
-                prefiks="mk",
+                "-- Izaberi mesto kontrole --",
+                "bp_mesto_kont",
             )
-            f_napomena = r4_3.text_input("Napomena:", value=val_str(stari, "Napomena", "") if stari is not None else "")
+            mesta_mk = mesta_za_klijenta(df_klijenti, f_mesto_kont, sva_mesta_lista)
+            f_mesto = selectbox_mesta_klijenta(
+                r4_2,
+                "Mesto *:",
+                mesta_mk,
+                val_str(stari, "Mesto", "") if stari is not None else "",
+                key=f"bp_mesto_{f_mesto_kont}",
+                podrazumevaj_prvo=bool(f_mesto_kont),
+            )
+            f_napomena = r4_3.text_input(
+                "Napomena:",
+                value=val_str(stari, "Napomena", "") if stari is not None else "",
+            )
 
             potvrdi_del = False
             if stari is not None:
