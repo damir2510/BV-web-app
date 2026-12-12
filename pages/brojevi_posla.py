@@ -108,7 +108,7 @@ def polje_sa_pretragom_bez_kvacica(
                 else:
                     sadrze.append(op)
 
-        return (pocinju + sadrze)[:60]
+    return (pocinju + sadrze)[:60]
 
     default_val = default if (default and default in opcije_ciste) else None
 
