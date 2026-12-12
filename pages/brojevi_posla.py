@@ -73,6 +73,15 @@ def normalizuj_tekst(tekst):
     return " ".join(s.split())
 
 
+def je_kategorija_vidljiva(val):
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return True
+    s = normalizuj_tekst(val)
+    if s in ["ne", "no", "false", "0"]:
+        return False
+    return True
+
+
 def val_str(red, kolona, prazno="-"):
     if red is None:
         return prazno
@@ -578,8 +587,18 @@ if is_admin:
         df_vrste_k = run_query("SELECT naziv FROM vrsta_kontrole ORDER BY naziv ASC")
         vrste_posla_lista = lista_iz_kolone(df_vrste_k, "naziv")
 
-        df_kat = run_query("SELECT naziv FROM Kategorija ORDER BY naziv ASC")
-        vrste_robe_lista = lista_iz_kolone(df_kat, "naziv")
+        try:
+            df_kat = run_query("SELECT naziv, vidljivo FROM Kategorija ORDER BY naziv ASC")
+        except Exception:
+            df_kat = run_query("SELECT naziv FROM Kategorija ORDER BY naziv ASC")
+
+        vrste_robe_lista = []
+        if df_kat is not None and not df_kat.empty and "naziv" in df_kat.columns:
+            for _, rk in df_kat.iterrows():
+                naz_k = str(rk["naziv"]).strip() if pd.notna(rk["naziv"]) else ""
+                vid_k = rk["vidljivo"] if "vidljivo" in rk else "Da"
+                if naz_k and je_kategorija_vidljiva(vid_k) and naz_k not in vrste_robe_lista:
+                    vrste_robe_lista.append(naz_k)
 
         df_kul = run_query("SELECT Naziv_kulture, Kategorija_obim, Vidljiva FROM Kulture ORDER BY Naziv_kulture ASC")
 
