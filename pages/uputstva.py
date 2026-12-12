@@ -196,7 +196,7 @@ if pretraga_tekst:
 
 # Priprema tabele za prikaz (bez kolone id, datuma dodavanja i download kolone)
 df_prikaz = df_filtrirano.copy()
-kolone_za_izbaciti = ["id", "datum_unosa", "datum_dodavanja", "datum"]
+kolone_za_izbaciti = ["id", "datum_unosa", "datum_dodavanja", "datum", "naziv_fajla"]
 df_prikaz = df_prikaz.drop(columns=[c for c in kolone_za_izbaciti if c in df_prikaz.columns])
 
 kolona_fajl = (
