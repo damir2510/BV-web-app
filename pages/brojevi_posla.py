@@ -67,6 +67,13 @@ def normalizuj_tekst(tekst):
     return s
 
 
+def filtriraj_bez_kvacica(opcije, upit):
+    q = normalizuj_tekst(upit)
+    if not q:
+        return list(opcije)
+    return [op for op in opcije if q in normalizuj_tekst(op)]
+
+
 def val_str(red, kolona, prazno="-"):
     if red is None:
         return prazno
@@ -254,7 +261,16 @@ def mesta_za_klijenta(df_klijenti, naziv_klijenta, sva_mesta):
     return rezultat if rezultat else sva_mesta
 
 
-def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_label, key):
+def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_label, key, pretraga_key=None):
+    if pretraga_key:
+        upit = container.text_input(
+            f"Pretraga ({label.replace(' *:', '').replace(':', '')}):",
+            "",
+            key=pretraga_key,
+            placeholder="npr. sid, psenica...",
+        )
+        opcije = filtriraj_bez_kvacica(opcije, upit)
+
     lista = [prazno_label] + list(opcije)
     if trenutna_vrednost and trenutna_vrednost not in lista:
         lista.append(trenutna_vrednost)
@@ -263,7 +279,16 @@ def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_lab
     return "" if izabrano == prazno_label else izabrano
 
 
-def selectbox_mesta_klijenta(container, label, opcije_mesta, trenutna_vrednost, key, podrazumevaj_prvo=False):
+def selectbox_mesta_klijenta(container, label, opcije_mesta, trenutna_vrednost, key, podrazumevaj_prvo=False, pretraga_key=None):
+    if pretraga_key and opcije_mesta:
+        upit = container.text_input(
+            f"Pretraga ({label.replace(' *:', '').replace(':', '')}):",
+            "",
+            key=pretraga_key,
+            placeholder="npr. sid...",
+        )
+        opcije_mesta = filtriraj_bez_kvacica(opcije_mesta, upit)
+
     if not opcije_mesta:
         container.selectbox(label, ["-- Nema mesta --"], index=0, disabled=True, key=key)
         return ""
@@ -632,7 +657,13 @@ if is_admin:
             tren_roba = val_str(stari, "Roba", "") if stari is not None else ""
             if dostupne_robe:
                 f_roba = selectbox_sa_opcijom(
-                    r2_3, "Roba *:", dostupne_robe, tren_roba, "-- Izaberi robu --", "bp_roba"
+                    r2_3,
+                    "Roba *:",
+                    dostupne_robe,
+                    tren_roba,
+                    "-- Izaberi robu --",
+                    "bp_roba",
+                    pretraga_key=f"bp_roba_q_{f_vrsta_r}",
                 )
             else:
                 if tren_roba:
@@ -654,6 +685,7 @@ if is_admin:
                 val_str(stari, "Klijent", "") if stari is not None else "",
                 "-- Izaberi klijenta --",
                 "bp_klijent",
+                pretraga_key="bp_klijent_q",
             )
             mesta_k1 = mesta_za_klijenta(df_klijenti, f_klijent, sva_mesta_lista)
             f_mesto_kl = selectbox_mesta_klijenta(
@@ -663,6 +695,7 @@ if is_admin:
                 val_str(stari, "Mesto_klijenta", "") if stari is not None else "",
                 key="bp_mesto_kl",
                 podrazumevaj_prvo=bool(f_klijent),
+                pretraga_key=f"bp_mesto_kl_q_{f_klijent}",
             )
             ima_drugi_kl = (
                 (val_str(stari, "Klijent_2", "") != "-" or val_str(stari, "Mesto_klijenta_2", "") != "-")
@@ -682,6 +715,7 @@ if is_admin:
                     val_str(stari, "Klijent_2", "") if stari is not None else "",
                     "-- Izaberi klijenta 2 --",
                     "bp_klijent_2",
+                    pretraga_key="bp_klijent_2_q",
                 )
                 mesta_k2 = mesta_za_klijenta(df_klijenti, f_klijent_2, sva_mesta_lista)
                 f_mesto_kl_2 = selectbox_mesta_klijenta(
@@ -691,6 +725,7 @@ if is_admin:
                     val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "",
                     key="bp_mesto_kl_2",
                     podrazumevaj_prvo=bool(f_klijent_2),
+                    pretraga_key=f"bp_mesto_kl_2_q_{f_klijent_2}",
                 )
             else:
                 f_klijent_2 = ""
@@ -704,6 +739,7 @@ if is_admin:
                 val_str(stari, "Mesto_kontrole", "") if stari is not None else "",
                 "-- Izaberi mesto kontrole --",
                 "bp_mesto_kont",
+                pretraga_key="bp_mesto_kont_q",
             )
             mesta_mk = mesta_za_klijenta(df_klijenti, f_mesto_kont, sva_mesta_lista)
             f_mesto = selectbox_mesta_klijenta(
@@ -713,6 +749,7 @@ if is_admin:
                 val_str(stari, "Mesto", "") if stari is not None else "",
                 key="bp_mesto",
                 podrazumevaj_prvo=bool(f_mesto_kont),
+                pretraga_key=f"bp_mesto_q_{f_mesto_kont}",
             )
             f_napomena = r4_3.text_input(
                 "Napomena:",
