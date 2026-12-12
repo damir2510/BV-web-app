@@ -621,7 +621,7 @@ try:
                 elif izabrana_vrsta != "SVE":
                     df = df[df['vrsta_opreme'] == izabrana_vrsta]
 
-            red_kolona = ['inventarni_broj', 'sektor', 'vrsta_opreme', 'proizvodjac', 'naziv_proizvodjac', 'seriski_broj', 'trenutni_radnik', 'zadnja_lokacija', 'vazi_do', 'napomena']
+            red_kolona = ['inventarni_broj', 'vrsta_opreme', 'proizvodjac', 'naziv_proizvodjac', 'seriski_broj', 'trenutni_radnik', 'zadnja_lokacija', 'vazi_do', 'napomena']
             df_prikaz = df[[c for c in red_kolona if c in df.columns]]
 
             pretraga = st.text_input("🔍 Pretraga baze:", "").lower()
