@@ -4,6 +4,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+from streamlit_searchbox import st_searchbox
 from db_utils import run_query, execute_db
 from pristup import proveri_pristup, NIVO_SARADNIK, NIVO_ADMINISTRATOR
 
@@ -61,10 +62,71 @@ def normalizuj_tekst(tekst):
     if tekst is None or (isinstance(tekst, float) and pd.isna(tekst)):
         return ""
     s = str(tekst).lower().strip()
-    zamene = {"č": "c", "ć": "c", "ž": "z", "š": "s", "đ": "dj"}
+    zamene = {
+        "č": "c",
+        "ć": "c",
+        "ž": "z",
+        "š": "s",
+        "đ": "dj",
+    }
     for k, v in zamene.items():
         s = s.replace(k, v)
-    return s
+    return " ".join(s.split())
+
+
+def polje_sa_pretragom_bez_kvacica(
+    container,
+    label,
+    opcije,
+    key,
+    default=None,
+    placeholder="Kucaj za pretragu...",
+    disabled=False,
+):
+    opcije_ciste = []
+    for x in opcije or []:
+        s = str(x).strip()
+        if s and s not in opcije_ciste:
+            opcije_ciste.append(s)
+
+    def pretrazi(upit: str):
+        if not opcije_ciste:
+            return []
+        if not upit or not upit.strip():
+            return opcije_ciste[:40]
+
+        q = normalizuj_tekst(upit)
+        delovi = q.split()
+
+        pocinju = []
+        sadrze = []
+        for op in opcije_ciste:
+            norm_op = normalizuj_tekst(op)
+            if all(d in norm_op for d in delovi):
+                if norm_op.startswith(q):
+                    pocinju.append(op)
+                else:
+                    sadrze.append(op)
+
+        return (pocinju + sadrze)[:60]
+
+    default_val = default if (default and default in opcije_ciste) else None
+
+    with container:
+        if disabled:
+            st.text_input(label, value=default_val or "", disabled=True, key=f"{key}_disabled")
+            return default_val or ""
+
+        izabrano = st_searchbox(
+            pretrazi,
+            label=label,
+            placeholder=placeholder,
+            default=default_val,
+            key=key,
+            clear_on_submit=False,
+        )
+
+    return (izabrano or "").strip()
 
 
 def val_str(red, kolona, prazno="-"):
@@ -252,31 +314,6 @@ def mesta_za_klijenta(df_klijenti, naziv_klijenta, sva_mesta):
 
     rezultat = prioritetna + opciona
     return rezultat if rezultat else sva_mesta
-
-
-def selectbox_sa_opcijom(container, label, opcije, trenutna_vrednost, prazno_label, key):
-    lista = [prazno_label] + list(opcije)
-    if trenutna_vrednost and trenutna_vrednost not in lista:
-        lista.append(trenutna_vrednost)
-    idx = lista.index(trenutna_vrednost) if trenutna_vrednost in lista else 0
-    izabrano = container.selectbox(label, lista, index=idx, key=key)
-    return "" if izabrano == prazno_label else izabrano
-
-
-def selectbox_mesta_klijenta(container, label, opcije_mesta, trenutna_vrednost, key, podrazumevaj_prvo=False):
-    if not opcije_mesta:
-        container.selectbox(label, ["-- Nema mesta --"], index=0, disabled=True, key=key)
-        return ""
-    if trenutna_vrednost and trenutna_vrednost in opcije_mesta:
-        idx = opcije_mesta.index(trenutna_vrednost)
-    elif podrazumevaj_prvo:
-        idx = 0
-    else:
-        opcije_sa_praznim = ["-- Izaberi mesto --"] + list(opcije_mesta)
-        izabrano = container.selectbox(label, opcije_sa_praznim, index=0, key=key)
-        return "" if izabrano == "-- Izaberi mesto --" else izabrano
-
-    return container.selectbox(label, list(opcije_mesta), index=idx, key=key)
 
 
 def skup_klijenata_i_mesta(k1, m1, k2, m2):
@@ -589,8 +626,13 @@ if is_admin:
                 r1_1, r1_2 = st.columns([1.2, 2.3])
                 f_dat = r1_1.date_input("Datum *:", value=podrazumevani_datum, key="bp_datum")
                 f_br = ""
-                f_insp = selectbox_sa_opcijom(
-                    r1_2, "Inspektor *:", inspektori_lista, "", "-- Izaberi inspektora --", "bp_inspektor"
+                f_insp = polje_sa_pretragom_bez_kvacica(
+                    r1_2,
+                    "Inspektor *:",
+                    inspektori_lista,
+                    key="bp_inspektor_sb",
+                    default=None,
+                    placeholder="Kucaj ime inspektora...",
                 )
                 f_status = "Otvoren"
             else:
@@ -598,8 +640,13 @@ if is_admin:
                 f_dat = r1_1.date_input("Datum *:", value=podrazumevani_datum, key="bp_datum")
                 f_br = r1_2.text_input("Broj posla *:", value=val_str(stari, "Br_posla", ""), key="bp_br_edit")
                 tren_insp = val_str(stari, "Inspektor", "")
-                f_insp = selectbox_sa_opcijom(
-                    r1_3, "Inspektor *:", inspektori_lista, tren_insp, "-- Izaberi inspektora --", "bp_inspektor"
+                f_insp = polje_sa_pretragom_bez_kvacica(
+                    r1_3,
+                    "Inspektor *:",
+                    inspektori_lista,
+                    key="bp_inspektor_sb",
+                    default=tren_insp if tren_insp != "-" else None,
+                    placeholder="Kucaj ime inspektora...",
                 )
                 statusi_opcije = ["Otvoren", "Zatvoren", "Storniran"]
                 tren_st = val_str(stari, "Status_naloga", "Otvoren")
@@ -610,13 +657,23 @@ if is_admin:
 
             r2_1, r2_2, r2_3, r2_4 = st.columns([1.4, 1.5, 1.7, 1.1])
             tren_vrsta_p = val_str(stari, "Vrsta_posla", "") if stari is not None else ""
-            f_vrsta_p = selectbox_sa_opcijom(
-                r2_1, "Vrsta posla *:", vrste_posla_lista, tren_vrsta_p, "-- Izaberi vrstu posla --", "bp_vrsta_posla"
+            f_vrsta_p = polje_sa_pretragom_bez_kvacica(
+                r2_1,
+                "Vrsta posla *:",
+                vrste_posla_lista,
+                key="bp_vrsta_posla_sb",
+                default=tren_vrsta_p if tren_vrsta_p != "-" else None,
+                placeholder="Kucaj vrstu posla...",
             )
 
             tren_vrsta_r = val_str(stari, "Vrsta_robe", "") if stari is not None else ""
-            f_vrsta_r = selectbox_sa_opcijom(
-                r2_2, "Vrsta robe *:", vrste_robe_lista, tren_vrsta_r, "-- Izaberi vrstu robe --", "bp_vrsta_robe"
+            f_vrsta_r = polje_sa_pretragom_bez_kvacica(
+                r2_2,
+                "Vrsta robe *:",
+                vrste_robe_lista,
+                key="bp_vrsta_robe_sb",
+                default=tren_vrsta_r if tren_vrsta_r != "-" else None,
+                placeholder="Kucaj vrstu robe...",
             )
 
             dostupne_robe = []
@@ -631,39 +688,54 @@ if is_admin:
 
             tren_roba = val_str(stari, "Roba", "") if stari is not None else ""
             if dostupne_robe:
-                f_roba = selectbox_sa_opcijom(
-                    r2_3, "Roba *:", dostupne_robe, tren_roba, "-- Izaberi robu --", "bp_roba"
+                f_roba = polje_sa_pretragom_bez_kvacica(
+                    r2_3,
+                    "Roba *:",
+                    dostupne_robe,
+                    key=f"bp_roba_sb_{normalizuj_tekst(f_vrsta_r)}",
+                    default=tren_roba if tren_roba != "-" else None,
+                    placeholder="Kucaj npr. psenica...",
                 )
             else:
-                if tren_roba:
-                    f_roba = selectbox_sa_opcijom(
-                        r2_3, "Roba *:", [tren_roba], tren_roba, "-- Nema vidljivih kultura za ovu vrstu --", "bp_roba_fallback"
-                    )
-                else:
-                    r2_3.selectbox("Roba *:", ["-- Nema vidljivih kultura za ovu vrstu --"], index=0, disabled=True, key="bp_roba_empty")
-                    f_roba = ""
+                f_roba = polje_sa_pretragom_bez_kvacica(
+                    r2_3,
+                    "Roba *:",
+                    [tren_roba] if (tren_roba and tren_roba != "-") else [],
+                    key="bp_roba_empty_sb",
+                    default=tren_roba if (tren_roba and tren_roba != "-") else None,
+                    placeholder="Prvo izaberi vrstu robe...",
+                    disabled=(not tren_roba or tren_roba == "-"),
+                )
 
             tren_izvoz = format_izvoz_da_ne(val_str(stari, "Izvoz", "Ne") if stari is not None else "Ne")
             f_izvoz = r2_4.selectbox("Izvoz:", ["Ne", "Da"], index=(1 if tren_izvoz == "Da" else 0), key="bp_izvoz_sb")
 
             r3_1, r3_2, r3_3 = st.columns([1.6, 1.6, 1.3])
-            f_klijent = selectbox_sa_opcijom(
+            tren_kl = val_str(stari, "Klijent", "") if stari is not None else ""
+            f_klijent = polje_sa_pretragom_bez_kvacica(
                 r3_1,
                 "Klijent *:",
                 klijenti_lista,
-                val_str(stari, "Klijent", "") if stari is not None else "",
-                "-- Izaberi klijenta --",
-                "bp_klijent",
+                key="bp_klijent_sb",
+                default=tren_kl if tren_kl != "-" else None,
+                placeholder="Kucaj klijenta...",
             )
+
             mesta_k1 = mesta_za_klijenta(df_klijenti, f_klijent, sva_mesta_lista)
-            f_mesto_kl = selectbox_mesta_klijenta(
+            tren_mesto_kl = val_str(stari, "Mesto_klijenta", "") if stari is not None else ""
+            default_mesto_kl = (
+                tren_mesto_kl if (tren_mesto_kl and tren_mesto_kl != "-")
+                else (mesta_k1[0] if (f_klijent and mesta_k1) else None)
+            )
+            f_mesto_kl = polje_sa_pretragom_bez_kvacica(
                 r3_2,
                 "Mesto klijenta *:",
                 mesta_k1,
-                val_str(stari, "Mesto_klijenta", "") if stari is not None else "",
-                key="bp_mesto_kl",
-                podrazumevaj_prvo=bool(f_klijent),
+                key=f"bp_mesto_kl_sb_{normalizuj_tekst(f_klijent)}",
+                default=default_mesto_kl,
+                placeholder="Kucaj npr. sid...",
             )
+
             ima_drugi_kl = (
                 (val_str(stari, "Klijent_2", "") != "-" or val_str(stari, "Mesto_klijenta_2", "") != "-")
                 if stari is not None
@@ -675,44 +747,56 @@ if is_admin:
 
             if dupla_nominacija:
                 r3b_1, r3b_2 = st.columns(2)
-                f_klijent_2 = selectbox_sa_opcijom(
+                tren_kl_2 = val_str(stari, "Klijent_2", "") if stari is not None else ""
+                f_klijent_2 = polje_sa_pretragom_bez_kvacica(
                     r3b_1,
                     "Klijent 2 *:",
                     klijenti_lista,
-                    val_str(stari, "Klijent_2", "") if stari is not None else "",
-                    "-- Izaberi klijenta 2 --",
-                    "bp_klijent_2",
+                    key="bp_klijent_2_sb",
+                    default=tren_kl_2 if tren_kl_2 != "-" else None,
+                    placeholder="Kucaj klijenta 2...",
                 )
                 mesta_k2 = mesta_za_klijenta(df_klijenti, f_klijent_2, sva_mesta_lista)
-                f_mesto_kl_2 = selectbox_mesta_klijenta(
+                tren_mesto_kl_2 = val_str(stari, "Mesto_klijenta_2", "") if stari is not None else ""
+                default_mesto_kl_2 = (
+                    tren_mesto_kl_2 if (tren_mesto_kl_2 and tren_mesto_kl_2 != "-")
+                    else (mesta_k2[0] if (f_klijent_2 and mesta_k2) else None)
+                )
+                f_mesto_kl_2 = polje_sa_pretragom_bez_kvacica(
                     r3b_2,
                     "Mesto klijenta 2 *:",
                     mesta_k2,
-                    val_str(stari, "Mesto_klijenta_2", "") if stari is not None else "",
-                    key="bp_mesto_kl_2",
-                    podrazumevaj_prvo=bool(f_klijent_2),
+                    key=f"bp_mesto_kl_2_sb_{normalizuj_tekst(f_klijent_2)}",
+                    default=default_mesto_kl_2,
+                    placeholder="Kucaj npr. sid...",
                 )
             else:
                 f_klijent_2 = ""
                 f_mesto_kl_2 = ""
 
             r4_1, r4_2, r4_3 = st.columns([1.4, 1.4, 2.4])
-            f_mesto_kont = selectbox_sa_opcijom(
+            tren_mk = val_str(stari, "Mesto_kontrole", "") if stari is not None else ""
+            f_mesto_kont = polje_sa_pretragom_bez_kvacica(
                 r4_1,
                 "Mesto kontrole *:",
                 klijenti_lista,
-                val_str(stari, "Mesto_kontrole", "") if stari is not None else "",
-                "-- Izaberi mesto kontrole --",
-                "bp_mesto_kont",
+                key="bp_mesto_kont_sb",
+                default=tren_mk if tren_mk != "-" else None,
+                placeholder="Kucaj mesto kontrole...",
             )
             mesta_mk = mesta_za_klijenta(df_klijenti, f_mesto_kont, sva_mesta_lista)
-            f_mesto = selectbox_mesta_klijenta(
+            tren_mesto = val_str(stari, "Mesto", "") if stari is not None else ""
+            default_mesto = (
+                tren_mesto if (tren_mesto and tren_mesto != "-")
+                else (mesta_mk[0] if (f_mesto_kont and mesta_mk) else None)
+            )
+            f_mesto = polje_sa_pretragom_bez_kvacica(
                 r4_2,
                 "Mesto *:",
                 mesta_mk,
-                val_str(stari, "Mesto", "") if stari is not None else "",
-                key="bp_mesto",
-                podrazumevaj_prvo=bool(f_mesto_kont),
+                key=f"bp_mesto_sb_{normalizuj_tekst(f_mesto_kont)}",
+                default=default_mesto,
+                placeholder="Kucaj npr. sid...",
             )
             f_napomena = r4_3.text_input(
                 "Napomena:",
