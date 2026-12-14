@@ -42,18 +42,15 @@ def formatiraj_telefon(tel_raw):
         return "+" + s
     return s
 
-def generisi_inicijale_i_korisnicko(ime_prezime, postojeca_kor_imena):
+def generisi_korisnicko_ime(ime_prezime, postojeca_kor_imena):
     cisto = ocisti_srpska_slova(ime_prezime.strip())
     delovi = [re.sub(r'[^a-zA-Z0-9]', '', d) for d in cisto.split() if re.sub(r'[^a-zA-Z0-9]', '', d)]
 
     if not delovi:
-        inicijali = "XX"
         baza_user = "korisnik"
     elif len(delovi) == 1:
-        inicijali = delovi[0][:2].upper()
         baza_user = delovi[0].lower()
     else:
-        inicijali = (delovi[0][0] + delovi[-1][0]).upper()
         baza_user = f"{delovi[0][0].lower()}{delovi[-1].lower()}"
 
     konacni_user = baza_user
@@ -63,7 +60,7 @@ def generisi_inicijale_i_korisnicko(ime_prezime, postojeca_kor_imena):
         konacni_user = f"{baza_user}{brojac}"
         brojac += 1
 
-    return inicijali, konacni_user
+    return konacni_user
 
 st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
 if st.sidebar.button("🏠 Početna strana", use_container_width=True):
@@ -117,7 +114,6 @@ with c_podaci:
         st.subheader("📋 Moji podaci")
         st.markdown(f"**Ime i prezime:** {korisnik['ime_prezime'] if pd.notna(korisnik['ime_prezime']) else '-'}")
         st.markdown(f"**Korisničko ime:** `{korisnik['korisnicko_ime']}`" if pd.notna(korisnik['korisnicko_ime']) else "**Korisničko ime:** -")
-        st.markdown(f"**Inicijali:** {korisnik['inicijali'] if pd.notna(korisnik['inicijali']) else '-'}")
         st.markdown(f"**Region:** {moj_region}")
         st.markdown(f"**Telefon:** {trenutni_telefon if trenutni_telefon else '-'}")
         st.markdown(f"**Nivo pristupa:** {naziv_uloge(trenutni_nivo_korisnika)}")
@@ -195,9 +191,9 @@ if is_admin:
             lozinka_val = r1_3.text_input("Lozinka *:", value=str(zap_red["lozinka"]) if zap_red is not None and pd.notna(zap_red["lozinka"]) else "1234")
 
             if zap_red is not None:
-                st.caption(f"Automatski dodeljeno: Korisničko ime **`{zap_red['korisnicko_ime']}`** | Inicijali **`{zap_red['inicijali']}`**")
+                st.caption(f"Automatski dodeljeno korisničko ime: **`{zap_red['korisnicko_ime']}`**")
             else:
-                st.caption("Korisničko ime (npr. pcobanov) i inicijali (npr. PC) se automatski generišu iz imena i prezimena. Početna šifra je 1234.")
+                st.caption("Korisničko ime (npr. pcobanov) se automatski generiše iz imena i prezimena. Početna šifra je 1234.")
 
             dostupni_nivoi = [2, 1, 0, -1, -2]
             opcije_uloga = [ULOGE_MAPA[n] for n in dostupni_nivoi]
@@ -255,33 +251,33 @@ if is_admin:
                     sacuvani_region = None if region_izbor == "— Bez regiona —" else region_izbor
 
                     if edit_zap_id is None:
-                        auto_inicijali, auto_kor_ime = generisi_inicijale_i_korisnicko(
+                        auto_kor_ime = generisi_korisnicko_ime(
                             ime_val, df_svi["korisnicko_ime"].tolist()
                         )
                         ok = execute_db(
                             """INSERT INTO zaposleni
-                               (ime_prezime, telefon, inicijali, cena_sata, cena_km, cena_amortizacija, min_mesecna_cena, aktivan, korisnicko_ime, lozinka, is_premium, region)
-                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                               (ime_prezime, telefon, cena_sata, cena_km, cena_amortizacija, min_mesecna_cena, aktivan, korisnicko_ime, lozinka, is_premium, region)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                             (
-                                ime_val.strip(), formatiran_tel_zap, auto_inicijali,
+                                ime_val.strip(), formatiran_tel_zap,
                                 cena_sata_val, cena_km_val, cena_amort_val, min_mes_val,
                                 aktivan_num, auto_kor_ime, lozinka_val.strip(), izabrani_nivo, sacuvani_region
                             )
                         )
                     else:
                         stari_user = str(zap_red["korisnicko_ime"]).strip() if pd.notna(zap_red["korisnicko_ime"]) else ""
-                        novi_inic, predlog_user = generisi_inicijale_i_korisnicko(
+                        predlog_user = generisi_korisnicko_ime(
                             ime_val, df_svi[df_svi["id"] != int(edit_zap_id)]["korisnicko_ime"].tolist()
                         )
                         konacni_user = stari_user if stari_user else predlog_user
 
                         ok = execute_db(
                             """UPDATE zaposleni SET
-                               ime_prezime=%s, telefon=%s, inicijali=%s, cena_sata=%s, cena_km=%s,
+                               ime_prezime=%s, telefon=%s, cena_sata=%s, cena_km=%s,
                                cena_amortizacija=%s, min_mesecna_cena=%s, aktivan=%s, korisnicko_ime=%s, lozinka=%s, is_premium=%s, region=%s
                                WHERE id=%s""",
                             (
-                                ime_val.strip(), formatiran_tel_zap, novi_inic,
+                                ime_val.strip(), formatiran_tel_zap,
                                 cena_sata_val, cena_km_val, cena_amort_val, min_mes_val,
                                 aktivan_num, konacni_user, lozinka_val.strip(), izabrani_nivo, sacuvani_region,
                                 int(edit_zap_id)
@@ -311,7 +307,7 @@ if is_admin:
 
         with st.container(border=True):
             c1, c2, c3, c4, c5, c6, c7, c8 = st.columns([2.0, 1.2, 1.1, 1.1, 1.2, 1.0, 0.45, 0.45])
-            c1.markdown(f"**{r['ime_prezime']}** ({r['inicijali'] if pd.notna(r['inicijali']) else '-'})<br><small>{uloga_txt} | {status_txt}</small>", unsafe_allow_html=True)
+            c1.markdown(f"**{r['ime_prezime']}**<br><small>{uloga_txt} | {status_txt}</small>", unsafe_allow_html=True)
             c2.markdown(f"**Korisničko ime:**<br>`{r['korisnicko_ime']}`", unsafe_allow_html=True)
             c3.markdown(f"**Lozinka:**<br>`{r['lozinka']}`", unsafe_allow_html=True)
             c4.markdown(f"**Region:**<br>{region_txt}", unsafe_allow_html=True)
