@@ -125,9 +125,26 @@ def format_izvoz_da_ne(val):
     return "Ne"
 
 
-def napravi_tekst_naloga(podaci, br_posla):
-    dt_p = pd.to_datetime(podaci.get("Datum"), errors="coerce")
-    datum_txt = dt_p.strftime("%d.%m.%Y.") if pd.notnull(dt_p) else "-"
+def napravi_mapa_regiona_inspektora():
+    df_z = run_query("SELECT ime_prezime, region FROM zaposleni")
+    mapa = {}
+    if df_z is not None and not df_z.empty and "ime_prezime" in df_z.columns and "region" in df_z.columns:
+        for _, r in df_z.iterrows():
+            ime_k = normalizuj_tekst(r["ime_prezime"]) if pd.notna(r["ime_prezime"]) else ""
+            reg_v = str(r["region"]).strip() if pd.notna(r["region"]) and str(r["region"]).strip() else "-"
+            if ime_k:
+                mapa[ime_k] = reg_v
+    return mapa
+
+
+def region_za_inspektora(ime_insp, mapa_regiona):
+    kljuc = normalizuj_tekst(ime_insp)
+    if not kljuc or kljuc == "-":
+        return "-"
+    return mapa_regiona.get(kljuc, "-")
+
+
+def napravi_tekst_naloga(podaci, br_posla, region_txt="-"):
     klijent_val = (podaci.get("Klijent") or "").strip()
     klijent_2_val = (podaci.get("Klijent_2") or "").strip()
     mesto_kl_2_val = (podaci.get("Mesto_klijenta_2") or "").strip()
@@ -139,6 +156,7 @@ def napravi_tekst_naloga(podaci, br_posla):
 
     linije = [
         f"Nalog br: {br_posla}",
+        f"Region: {region_txt or '-'}",
     ]
     if dupla:
         linije.append("Dupla nominacija: Da")
@@ -353,7 +371,7 @@ def pronadji_duplikat_naloga(df_brojevi, novi_podaci):
     return None
 
 
-def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
+def prikazi_izgled_naloga(podaci, mapa_regiona, kljuc_prefiks="pregled"):
     br_posla = val_str(podaci, "Br_posla")
     dt_val = pd.to_datetime(
         podaci.get("Datum") if hasattr(podaci, "get") else (podaci["Datum"] if "Datum" in podaci else None),
@@ -361,6 +379,7 @@ def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
     )
     datum_str = dt_val.strftime("%d.%m.%Y.") if pd.notnull(dt_val) else "-"
     inspektor = val_str(podaci, "Inspektor")
+    region_txt = region_za_inspektora(inspektor, mapa_regiona)
     vrsta_posla = val_str(podaci, "Vrsta_posla")
     vrsta_robe = val_str(podaci, "Vrsta_robe")
     roba = val_str(podaci, "Roba")
@@ -401,6 +420,7 @@ def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
             "Napomena": napomena if napomena != "-" else "",
         },
         br_posla,
+        region_txt=region_txt,
     )
 
     with st.container(border=True):
@@ -416,7 +436,7 @@ def prikazi_izgled_naloga(podaci, kljuc_prefiks="pregled"):
             st.markdown("<div style='margin-top: 4px;'></div>", unsafe_allow_html=True)
             dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
 
-        detalji = [f"👤 Inspektor: {inspektor}"]
+        detalji = [f"📍 Region: {region_txt}"]
         if dupla:
             detalji.append("👥 Dupla nominacija: Da")
         detalji.append(f"🚢 Izvoz: {format_izvoz_da_ne(izvoz)}")
@@ -490,6 +510,8 @@ df_svi = run_query("SELECT * FROM Brojevi_posla ORDER BY Datum DESC, id DESC")
 if df_svi is None:
     df_svi = pd.DataFrame()
 
+mapa_regiona = napravi_mapa_regiona_inspektora()
+
 if is_admin:
     if "prikazi_formu_bp" not in st.session_state:
         st.session_state["prikazi_formu_bp"] = False
@@ -528,7 +550,7 @@ if is_admin:
         dupl = st.session_state["postojeći_duplikat_nalog"]
         br_post = dupl.get("Br_posla", "-")
         st.error(f"Nalog već zaveden pod brojem {br_post}")
-        prikazi_izgled_naloga(dupl, kljuc_prefiks=f"dupl_{br_post}")
+        prikazi_izgled_naloga(dupl, mapa_regiona, kljuc_prefiks=f"dupl_{br_post}")
         if st.button("Zatvori", type="primary", key="btn_zatvori_duplikat"):
             st.session_state["postojeći_duplikat_nalog"] = None
             st.session_state["prikazi_formu_bp"] = False
@@ -538,7 +560,7 @@ if is_admin:
         nacrt = st.session_state["nacrt_novi_nalog"]
         br_novi = nacrt.get("Br_posla", "-")
         st.success(f"Nalog je uspešno kreiran pod brojem {br_novi}")
-        prikazi_izgled_naloga(nacrt, kljuc_prefiks=f"nacrt_{br_novi}")
+        prikazi_izgled_naloga(nacrt, mapa_regiona, kljuc_prefiks=f"nacrt_{br_novi}")
 
         b_otk, b_sac = st.columns(2)
         if b_otk.button("Otkaži", use_container_width=True, key="btn_otkazi_nacrt"):
@@ -890,7 +912,7 @@ if is_admin:
         df_radni = df_svi.copy()
 
 pretraga = st.text_input(
-    "🔎 Pretraga (broj posla, klijent, mesto, kultura/roba, inspektor, vrsta posla...):",
+    "🔎 Pretraga (broj posla, klijent, mesto, kultura/roba, region, vrsta posla...):",
     ""
 ).strip()
 
@@ -905,7 +927,9 @@ if not df_radni.empty and pretraga:
             ] if c in df_radni.columns
         ]
         norm_serija = df_radni[kolone_pretraga].fillna("").astype(str).agg(" ".join, axis=1).apply(normalizuj_tekst)
-        df_radni = df_radni[norm_serija.apply(lambda txt: all(d in txt for d in delovi))]
+        reg_serija = df_radni["Inspektor"].fillna("").astype(str).apply(lambda x: normalizuj_tekst(region_za_inspektora(x, mapa_regiona))) if "Inspektor" in df_radni.columns else ""
+        ukupno_serija = norm_serija + " " + reg_serija if isinstance(reg_serija, pd.Series) else norm_serija
+        df_radni = df_radni[ukupno_serija.apply(lambda txt: all(d in txt for d in delovi))]
 
 st.markdown("---")
 
@@ -947,6 +971,7 @@ else:
         dt_val = pd.to_datetime(red["Datum"] if "Datum" in red else None, errors="coerce")
         datum_str = dt_val.strftime("%d.%m.%Y.") if pd.notnull(dt_val) else "-"
         inspektor = val_str(red, "Inspektor")
+        region_txt = region_za_inspektora(inspektor, mapa_regiona)
         vrsta_posla = val_str(red, "Vrsta_posla")
         vrsta_robe = val_str(red, "Vrsta_robe")
         roba = val_str(red, "Roba")
@@ -1004,6 +1029,7 @@ else:
                 "Napomena": napomena if napomena != "-" else "",
             },
             br_posla,
+            region_txt=region_txt,
         )
 
         with st.container(border=True):
@@ -1046,7 +1072,7 @@ else:
                     st.markdown("<div style='margin-top: 6px; text-align: right;'></div>", unsafe_allow_html=True)
                     dugme_kopiraj_u_memoriju(tekst_kop_red, kljuc=f"red_kor_{bp_id}")
 
-            detalji = [f"👤 Inspektor: {inspektor}"]
+            detalji = [f"📍 Region: {region_txt}"]
             if dupla:
                 detalji.append("👥 Dupla nominacija: Da")
             if izvoz:
