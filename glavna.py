@@ -1,6 +1,7 @@
+from datetime import datetime
 import hashlib
 import streamlit as st
-from db_utils import run_query
+from db_utils import execute_db, run_query
 
 st.set_page_config(page_title="BV Evidencija", layout="wide", page_icon="🏢")
 
@@ -49,10 +50,17 @@ def izvrsi_prijava():
     if not res.empty:
         st.session_state["ulogovan"] = True
         korisnik_red = next(iter(res.to_dict(orient="records")))
-        st.session_state["user_id"] = int(korisnik_red["id"])
+        korisnik_id = int(korisnik_red["id"])
+        st.session_state["user_id"] = korisnik_id
         st.session_state["is_premium"] = int(korisnik_red["is_premium"])
         st.session_state["ime_korisnika"] = korisnik_red["ime_prezime"]
         st.query_params["sesija"] = napravi_token(u, p)
+
+        trenutno_vreme = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        execute_db(
+            "UPDATE zaposleni SET zadnji_put_na_web = %s WHERE id = %s",
+            (trenutno_vreme, korisnik_id),
+        )
     else:
         st.error("❌ Pogrešno korisničko ime, lozinka ili je nalog neaktivan!")
 
