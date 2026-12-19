@@ -54,6 +54,27 @@ def get_drive_service():
     return build("drive", "v3", credentials=creds)
 
 
+def postavi_javni_pregled(service, file_id, blokiraj_kopiranje=True):
+    if not file_id:
+        return
+    try:
+        if blokiraj_kopiranje:
+            service.files().update(
+                fileId=file_id,
+                body={"copyRequiresWriterPermission": True},
+                fields="id"
+            ).execute()
+    except Exception:
+        pass
+    try:
+        service.permissions().create(
+            fileId=file_id,
+            body={"type": "anyone", "role": "reader"}
+        ).execute()
+    except Exception:
+        pass
+
+
 def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
     service = get_drive_service()
     if not service:
@@ -71,11 +92,20 @@ def otpremi_dokument_na_drive(uploaded_file, inv_br, novo_ime_fajla):
         meta = {"name": naziv_foldera, "mimeType": "application/vnd.google-apps.folder", "parents": [APARATI_DRIVE_FOLDER_ID]}
         novi = service.files().create(body=meta, fields="id, webViewLink").execute()
         folder_id, folder_link = novi.get("id"), novi.get("webViewLink")
-        service.permissions().create(fileId=folder_id, body={"type": "anyone", "role": "reader"}).execute()
+        postavi_javni_pregled(service, folder_id, blokiraj_kopiranje=False)
 
-    media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getvalue()), mimetype=uploaded_file.type or "application/octet-stream", resumable=False)
-    service.files().create(body={"name": novo_ime_fajla, "parents": [folder_id]}, media_body=media, fields="id").execute()
-    return folder_link, None
+    media = MediaIoBaseUpload(
+        io.BytesIO(uploaded_file.getvalue()),
+        mimetype=uploaded_file.type or "application/octet-stream",
+        resumable=False
+    )
+    kreiran = service.files().create(
+        body={"name": novo_ime_fajla, "parents": [folder_id]},
+        media_body=media,
+        fields="id, webViewLink"
+    ).execute()
+    postavi_javni_pregled(service, kreiran.get("id"), blokiraj_kopiranje=True)
+    return kreiran.get("webViewLink") or folder_link, None
 
 
 def otpremi_uputstvo_na_drive(uploaded_file, novo_ime_fajla):
@@ -93,9 +123,19 @@ def otpremi_uputstvo_na_drive(uploaded_file, novo_ime_fajla):
     else:
         meta = {"name": naziv_foldera, "mimeType": "application/vnd.google-apps.folder", "parents": [GLAVNI_DRIVE_FOLDER_ID]}
         folder_id = service.files().create(body=meta, fields="id").execute().get("id")
+        postavi_javni_pregled(service, folder_id, blokiraj_kopiranje=False)
 
-    media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getvalue()), mimetype=uploaded_file.type or "application/octet-stream", resumable=False)
-    fajl = service.files().create(body={"name": novo_ime_fajla, "parents": [folder_id]}, media_body=media, fields="id, webViewLink").execute()
+    media = MediaIoBaseUpload(
+        io.BytesIO(uploaded_file.getvalue()),
+        mimetype=uploaded_file.type or "application/octet-stream",
+        resumable=False
+    )
+    fajl = service.files().create(
+        body={"name": novo_ime_fajla, "parents": [folder_id]},
+        media_body=media,
+        fields="id, webViewLink"
+    ).execute()
+    postavi_javni_pregled(service, fajl.get("id"), blokiraj_kopiranje=True)
     return fajl.get("webViewLink"), None
 
 
@@ -895,7 +935,7 @@ try:
                                         a_c1, a_c2 = st.columns(2)
                                         with a_c1:
                                             if link_dok:
-                                                st.link_button("📄 Dokument", link_dok, use_container_width=True)
+                                                st.link_button("👁️ Pregled", link_dok, use_container_width=True)
                                             else:
                                                 st.caption("-")
                                         with a_c2:
@@ -906,7 +946,7 @@ try:
                                                 st.rerun()
                                     else:
                                         if link_dok:
-                                            st.link_button("📄 Dokument", link_dok, use_container_width=True)
+                                            st.link_button("👁️ Pregled", link_dok, use_container_width=True)
                                         else:
                                             st.caption("-")
                     else:
@@ -948,6 +988,7 @@ try:
 
                                 if sacuvaj_novi_z:
                                     naziv_fajla_db = None
+                                    link_dok_db = None
                                     if prilozeni_fajl is not None:
                                         _, ekst = os.path.splitext(prilozeni_fajl.name)
                                         ekst = ekst.lower()
@@ -956,16 +997,17 @@ try:
                                         broj_cisto = re.sub(r"[^A-Za-z0-9-]+", "-", br_dok.strip()).strip("-") or "dok"
                                         naziv_fajla_db = f"{tip_cisto}_{vrsta_cisto}_{broj_cisto}_{d_rada}{ekst}"
 
-                                        folder_link, greska_drive = otpremi_dokument_na_drive(prilozeni_fajl, izabrani_broj, naziv_fajla_db)
+                                        link_dok_db, greska_drive = otpremi_dokument_na_drive(prilozeni_fajl, izabrani_broj, naziv_fajla_db)
                                         if greska_drive:
                                             st.warning(f"Dokument nije poslat na Drive ({greska_drive}), ali zapis je upisan u bazu.")
-                                        elif folder_link and not (ins.get('putanja_folder') or '').strip():
-                                            execute_db("UPDATE oprema SET putanja_folder = %s WHERE inventarni_broj = %s", (folder_link, izabrani_broj))
+                                        elif link_dok_db and not (ins.get('putanja_folder') or '').strip():
+                                            folder_url = link_dok_db.split("/view")[0] if "/view" in link_dok_db else link_dok_db
+                                            execute_db("UPDATE oprema SET putanja_folder = %s WHERE inventarni_broj = %s", (folder_url, izabrani_broj))
 
                                     if nasl == "Baždarenje":
                                         execute_db(
-                                            "INSERT INTO istorija_bazdarenja (datum_bazdarenja, broj_uverenja, vazi_do, inventarni_broj, naziv_dokumenta) VALUES (%s, %s, %s, %s, %s)",
-                                            (d_rada, br_dok, d_vazi, izabrani_broj, naziv_fajla_db)
+                                            "INSERT INTO istorija_bazdarenja (datum_bazdarenja, broj_uverenja, vazi_do, inventarni_broj, naziv_dokumenta, link_dokumenta) VALUES (%s, %s, %s, %s, %s, %s)",
+                                            (d_rada, br_dok, d_vazi, izabrani_broj, naziv_fajla_db, link_dok_db)
                                         )
                                         execute_db(
                                             "UPDATE oprema SET datum_bazdarenja = %s, vazi_do = GREATEST(COALESCE(vazi_do, '1900-01-01'), %s) WHERE inventarni_broj = %s",
@@ -973,13 +1015,13 @@ try:
                                         )
                                     elif nasl == "Etaloniranje":
                                         execute_db(
-                                            "INSERT INTO istorija_etaloniranja (datum_etaloniranja, broj_sertifikata, vazi_do, laboratorija, inventarni_broj, naziv_dokumenta) VALUES (%s, %s, %s, %s, %s, %s)",
-                                            (d_rada, br_dok, d_vazi, lab, izabrani_broj, naziv_fajla_db)
+                                            "INSERT INTO istorija_etaloniranja (datum_etaloniranja, broj_sertifikata, vazi_do, laboratorija, inventarni_broj, naziv_dokumenta, link_dokumenta) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                                            (d_rada, br_dok, d_vazi, lab, izabrani_broj, naziv_fajla_db, link_dok_db)
                                         )
                                     else:
                                         execute_db(
-                                            "INSERT INTO istorija_servisa (datum_servisa, broj_zapisnika, opis_intervencije, izvrsio_servis, inventarni_broj, naziv_dokumenta) VALUES (%s, %s, %s, %s, %s, %s)",
-                                            (d_rada, br_dok, opis, serviser, izabrani_broj, naziv_fajla_db)
+                                            "INSERT INTO istorija_servisa (datum_servisa, broj_zapisnika, opis_intervencije, izvrsio_servis, inventarni_broj, naziv_dokumenta, link_dokumenta) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                                            (d_rada, br_dok, opis, serviser, izabrani_broj, naziv_fajla_db, link_dok_db)
                                         )
                                         if novi_status != "Ne menjaj":
                                             execute_db("UPDATE oprema SET status = %s WHERE inventarni_broj = %s", (novi_status, izabrani_broj))
@@ -1036,6 +1078,7 @@ try:
 
                                 if sacuvaj_edit_z:
                                     ime_dok_db = stari_z.get("naziv_dokumenta")
+                                    link_dok_db = stari_z.get("link_dokumenta")
                                     if novi_fajl_edit is not None:
                                         _, ekst = os.path.splitext(novi_fajl_edit.name)
                                         ekst = ekst.lower()
@@ -1043,23 +1086,25 @@ try:
                                         tip_cisto = ocisti_naziv(nasl)
                                         broj_cisto = re.sub(r"[^A-Za-z0-9-]+", "-", ed_br.strip()).strip("-") or "dok"
                                         ime_dok_db = f"{tip_cisto}_{vrsta_cisto}_{broj_cisto}_{ed_rada}{ekst}"
-                                        otpremi_dokument_na_drive(novi_fajl_edit, izabrani_broj, ime_dok_db)
+                                        novi_link_dok, _ = otpremi_dokument_na_drive(novi_fajl_edit, izabrani_broj, ime_dok_db)
+                                        if novi_link_dok:
+                                            link_dok_db = novi_link_dok
 
                                     zapis_id = int(stari_z.get("id"))
                                     if nasl == "Baždarenje":
                                         execute_db(
-                                            "UPDATE istorija_bazdarenja SET datum_bazdarenja=%s, broj_uverenja=%s, vazi_do=%s, naziv_dokumenta=%s WHERE id=%s",
-                                            (ed_rada, ed_br, ed_vazi, ime_dok_db, zapis_id)
+                                            "UPDATE istorija_bazdarenja SET datum_bazdarenja=%s, broj_uverenja=%s, vazi_do=%s, naziv_dokumenta=%s, link_dokumenta=%s WHERE id=%s",
+                                            (ed_rada, ed_br, ed_vazi, ime_dok_db, link_dok_db, zapis_id)
                                         )
                                     elif nasl == "Etaloniranje":
                                         execute_db(
-                                            "UPDATE istorija_etaloniranja SET datum_etaloniranja=%s, broj_sertifikata=%s, vazi_do=%s, laboratorija=%s, naziv_dokumenta=%s WHERE id=%s",
-                                            (ed_rada, ed_br, ed_vazi, ed_lab, ime_dok_db, zapis_id)
+                                            "UPDATE istorija_etaloniranja SET datum_etaloniranja=%s, broj_sertifikata=%s, vazi_do=%s, laboratorija=%s, naziv_dokumenta=%s, link_dokumenta=%s WHERE id=%s",
+                                            (ed_rada, ed_br, ed_vazi, ed_lab, ime_dok_db, link_dok_db, zapis_id)
                                         )
                                     else:
                                         execute_db(
-                                            "UPDATE istorija_servisa SET datum_servisa=%s, broj_zapisnika=%s, opis_intervencije=%s, izvrsio_servis=%s, naziv_dokumenta=%s WHERE id=%s",
-                                            (ed_rada, ed_br, ed_opis, ed_serviser, ime_dok_db, zapis_id)
+                                            "UPDATE istorija_servisa SET datum_servisa=%s, broj_zapisnika=%s, opis_intervencije=%s, izvrsio_servis=%s, naziv_dokumenta=%s, link_dokumenta=%s WHERE id=%s",
+                                            (ed_rada, ed_br, ed_opis, ed_serviser, ime_dok_db, link_dok_db, zapis_id)
                                         )
 
                                     st.session_state[kljuc_edit] = False
@@ -1087,7 +1132,7 @@ try:
                     for _, u_row in df_up.iterrows():
                         cu1, cu2 = st.columns((4, 1))
                         cu1.markdown(f"📄 **{u_row.get('naziv_uputstva')}**")
-                        cu2.link_button("📄 Dokument", str(u_row.get('link_dokumenta')), use_container_width=True)
+                        cu2.link_button("👁️ Pregled", str(u_row.get('link_dokumenta')), use_container_width=True)
                 else:
                     st.info(f"Nema unetih uputstava za model {model_ap or '-'}.")
 
