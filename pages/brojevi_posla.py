@@ -13,51 +13,55 @@ st.markdown("""
     <style>
         [data-testid="stSidebarNav"] ul { display: none; }
         div[data-testid="stVerticalBlockBorderWrapper"] {
-            padding: 0.65rem 0.9rem !important;
-            margin-bottom: 0.5rem !important;
-            border-radius: 12px !important;
+            padding: 0.4rem 0.65rem !important;
+            margin-bottom: 0.32rem !important;
+            border-radius: 10px !important;
         }
         div[data-testid="stVerticalBlockBorderWrapper"] p {
-            margin-bottom: 0.15rem !important;
-            line-height: 1.3 !important;
-            font-size: 0.92rem !important;
+            margin-bottom: 0.08rem !important;
+            line-height: 1.2 !important;
+            font-size: 0.85rem !important;
         }
         .akcije-grupa .stButton > button {
             white-space: nowrap !important;
             min-width: fit-content !important;
-            padding: 0.25rem 0.6rem !important;
-            font-size: 0.82rem !important;
-            line-height: 1.2 !important;
-            height: 34px !important;
+            padding: 0.15rem 0.45rem !important;
+            font-size: 0.78rem !important;
+            line-height: 1.15 !important;
+            height: 30px !important;
         }
         .klijent-tag {
             display: inline-block;
-            font-size: 0.72rem;
+            font-size: 0.68rem;
             font-weight: 600;
-            padding: 1px 6px;
-            border-radius: 6px;
+            padding: 0px 5px;
+            border-radius: 5px;
             background-color: #1f7a3e;
             color: #ffffff;
-            margin-left: 4px;
+            margin-left: 3px;
             vertical-align: middle;
         }
         @media (max-width: 768px) {
             .block-container {
-                padding-top: 0.8rem !important;
-                padding-left: 0.55rem !important;
-                padding-right: 0.55rem !important;
+                padding-top: 0.65rem !important;
+                padding-left: 0.45rem !important;
+                padding-right: 0.45rem !important;
             }
             div[data-testid="stHorizontalBlock"] {
-                gap: 0.35rem !important;
+                gap: 0.25rem !important;
             }
             .stButton > button {
-                padding-left: 0.5rem !important;
-                padding-right: 0.5rem !important;
-                font-size: 0.88rem !important;
-                min-height: 40px !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+                font-size: 0.8rem !important;
+                min-height: 34px !important;
             }
             div[data-testid="stVerticalBlockBorderWrapper"] {
-                padding: 0.55rem 0.7rem !important;
+                padding: 0.35rem 0.5rem !important;
+                margin-bottom: 0.25rem !important;
+            }
+            div[data-testid="stVerticalBlockBorderWrapper"] p {
+                font-size: 0.8rem !important;
             }
         }
     </style>
@@ -419,7 +423,15 @@ def napravi_dict_iz_reda(red):
     }
 
 
-def prikazi_izgled_naloga(podaci, mapa_regiona, kljuc_prefiks="pregled", prikazi_akcije=False, bp_id=None, selektovani_ids=None):
+def prikazi_izgled_naloga(
+    podaci,
+    mapa_regiona,
+    kljuc_prefiks="pregled",
+    prikazi_akcije=False,
+    bp_id=None,
+    selektovani_ids=None,
+    rezim_statusa=False,
+):
     br_posla = val_str(podaci, "Br_posla")
     dt_raw = podaci.get("Datum") if hasattr(podaci, "get") else (podaci["Datum"] if "Datum" in podaci else None)
     dt_val = pd.to_datetime(dt_raw, errors="coerce")
@@ -464,6 +476,11 @@ def prikazi_izgled_naloga(podaci, mapa_regiona, kljuc_prefiks="pregled", prikazi
     izvoz_txt = format_da_ne(val_str(podaci, "Izvoz", "Ne"))
     napomena = val_str(podaci, "Napomena", "")
 
+    expand_key = f"exp_bp_{bp_id if bp_id is not None else kljuc_prefiks}"
+    if expand_key not in st.session_state:
+        st.session_state[expand_key] = False
+    je_prosirено = st.session_state[expand_key]
+
     tekst_kop = napravi_tekst_naloga(
         {
             "Kupac": kupac,
@@ -486,54 +503,82 @@ def prikazi_izgled_naloga(podaci, mapa_regiona, kljuc_prefiks="pregled", prikazi
     )
 
     with st.container(border=True):
-        # 1. Zaglavlje kartice (mobilno pregledno: max 2 bloka u redu)
-        h_left, h_right = st.columns([3.0, 1.8])
+        # Gornji red: Br. posla + akcije + strelica za proširivanje
+        h_left, h_right = st.columns([2.6, 2.2])
         with h_left:
+            st.markdown(f"**{br_posla}** &nbsp;•&nbsp; {status_prikaz}", unsafe_allow_html=True)
+        with h_right:
+            st.markdown('<div class="akcije-grupa">', unsafe_allow_html=True)
+            if prikazi_akcije and is_admin and bp_id is not None:
+                if rezim_statusa:
+                    ac1, ac2, ac3, ac4 = st.columns([0.55, 1.15, 0.75, 0.65])
+                    with ac1:
+                        if st.checkbox("Sel", key=f"sel_bp_{bp_id}", label_visibility="collapsed"):
+                            if selektovani_ids is not None:
+                                selektovani_ids.append(bp_id)
+                    with ac2:
+                        if st.button("Izmeni", key=f"edit_bp_{bp_id}", use_container_width=True):
+                            st.session_state["edit_bp_id"] = bp_id
+                            st.session_state["prikazi_formu_bp"] = True
+                            st.session_state["nacrt_novi_nalog"] = None
+                            st.session_state["postojeći_duplikat_nalog"] = None
+                            st.rerun()
+                    with ac3:
+                        dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
+                    with ac4:
+                        strelica = "▴" if je_prosirено else "▾"
+                        if st.button(strelica, key=f"btn_exp_{bp_id}", use_container_width=True):
+                            st.session_state[expand_key] = not je_prosirено
+                            st.rerun()
+                else:
+                    ac1, ac2, ac3 = st.columns([1.3, 0.85, 0.7])
+                    with ac1:
+                        if st.button("Izmeni", key=f"edit_bp_{bp_id}", use_container_width=True):
+                            st.session_state["edit_bp_id"] = bp_id
+                            st.session_state["prikazi_formu_bp"] = True
+                            st.session_state["nacrt_novi_nalog"] = None
+                            st.session_state["postojeći_duplikat_nalog"] = None
+                            st.rerun()
+                    with ac2:
+                        dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
+                    with ac3:
+                        strelica = "▴" if je_prosirено else "▾"
+                        if st.button(strelica, key=f"btn_exp_{bp_id}", use_container_width=True):
+                            st.session_state[expand_key] = not je_prosirено
+                            st.rerun()
+            else:
+                ac1, ac2 = st.columns([1.0, 0.7])
+                with ac1:
+                    dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
+                with ac2:
+                    strelica = "▴" if je_prosirено else "▾"
+                    if st.button(strelica, key=f"btn_exp_{kljuc_prefiks}", use_container_width=True):
+                        st.session_state[expand_key] = not je_prosirено
+                        st.rerun()
+            st.markdown("</div>", unsafe_allow_html=True)
+
+        # Uvijek vidljivo: svi klijenti, roba, vrsta posla, mjesto kontrole
+        st.markdown(f"**Kupac:** {kupac_txt} {kupac_oznaka}", unsafe_allow_html=True)
+        st.markdown(f"**Prodavac:** {prodavac_txt} {prodavac_oznaka}", unsafe_allow_html=True)
+        if klijent_plus_txt:
             st.markdown(
-                f"**{br_posla}** &nbsp;•&nbsp; {datum_str} &nbsp;•&nbsp; {status_prikaz}",
+                f"**Klijent+:** {klijent_plus_txt} <span class='klijent-tag'>Klijent</span>",
                 unsafe_allow_html=True,
             )
-        with h_right:
-            if prikazi_akcije and is_admin and bp_id is not None:
-                st.markdown('<div class="akcije-grupa">', unsafe_allow_html=True)
-                ac1, ac2, ac3 = st.columns([0.6, 1.4, 1.0])
-                with ac1:
-                    if st.checkbox("Sel", key=f"sel_bp_{bp_id}", label_visibility="collapsed"):
-                        if selektovani_ids is not None:
-                            selektovani_ids.append(bp_id)
-                with ac2:
-                    if st.button("Izmeni", key=f"edit_bp_{bp_id}", use_container_width=True):
-                        st.session_state["edit_bp_id"] = bp_id
-                        st.session_state["prikazi_formu_bp"] = True
-                        st.session_state["nacrt_novi_nalog"] = None
-                        st.session_state["postojeći_duplikat_nalog"] = None
-                        st.rerun()
-                with ac3:
-                    dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
-                st.markdown("</div>", unsafe_allow_html=True)
-            else:
-                dugme_kopiraj_u_memoriju(tekst_kop, kljuc=kljuc_prefiks)
+        st.markdown(f"**Roba:** {roba} ({vrsta_robe})")
+        st.markdown(f"**Vrsta posla:** {vrsta_posla}")
+        st.markdown(f"**Mesto kontrole:** {mesto_kontrole_pun}")
 
-        # 2. Srednji blok: 2 kompaktne kolone umesto 8 uskih
-        c_left, c_right = st.columns(2)
-        with c_left:
-            st.markdown(f"**Kupac:** {kupac_txt} {kupac_oznaka}", unsafe_allow_html=True)
-            st.markdown(f"**Prodavac:** {prodavac_txt} {prodavac_oznaka}", unsafe_allow_html=True)
-            if klijent_plus_txt:
-                st.markdown(
-                    f"**Klijent+:** {klijent_plus_txt} <span class='klijent-tag'>Klijent</span>",
-                    unsafe_allow_html=True,
-                )
-        with c_right:
-            st.markdown(f"**Roba:** {roba} ({vrsta_robe})")
-            st.markdown(f"**Posao:** {vrsta_posla}")
-            st.markdown(f"**Mesto kontrole:** {mesto_kontrole_pun}")
-
-        # 3. Donja linija detalja
-        detalji = [f"📍 Region: {region_txt}", f"🚢 Izvoz: {izvoz_txt}"]
-        if napomena and napomena != "-":
-            detalji.append(f"📝 {napomena}")
-        st.caption("  |  ".join(detalji))
+        # Proširivi detalji na klik strelice
+        if je_prosirено:
+            detalji = [
+                f"📅 Datum: {datum_str}",
+                f"📍 Region: {region_txt}",
+                f"🚢 Izvoz: {izvoz_txt}",
+            ]
+            if napomena and napomena != "-":
+                detalji.append(f"📝 {napomena}")
+            st.caption("  |  ".join(detalji))
 
 
 def upisi_novi_nalog_u_bazu(nacrt):
@@ -1027,6 +1072,7 @@ else:
 if df_radni.empty:
     st.warning("Nema otvorenih naloga koji odgovaraju zadatoj pretrazi.")
 else:
+    rezim_statusa = bool(is_admin and st.session_state.get("grupni_status_upit", False))
     selektovani_ids = []
     for _, red in df_radni.iterrows():
         bp_id = int(red["id"])
@@ -1037,6 +1083,7 @@ else:
             prikazi_akcije=True,
             bp_id=bp_id,
             selektovani_ids=selektovani_ids,
+            rezim_statusa=rezim_statusa,
         )
 
     if is_admin and klik_zatvori_grupno:
