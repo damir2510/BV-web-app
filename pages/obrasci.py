@@ -35,7 +35,20 @@ st.markdown(
             font-size: 0.78rem !important;
             padding: 0.25rem 0.35rem !important;
             min-height: 2rem !important;
-}
+        }
+        @media (max-width: 768px) {
+            .obrazac-naslov {
+                font-size: 0.95rem;
+            }
+            div[data-testid="stVerticalBlockBorderWrapper"] {
+                padding: 0.55rem !important;
+            }
+            div[data-testid="stVerticalBlockBorderWrapper"] a[data-testid="stBaseLinkButton-secondary"],
+            div[data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-secondary"] {
+                font-size: 0.85rem !important;
+                min-height: 2.35rem !important;
+            }
+        }
     </style>
     """,
     unsafe_allow_html=True,
@@ -58,6 +71,9 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 META_FILE = CACHE_DIR / "obrasci_katalog.json"
 META_DRIVE_NAME = "obrasci_katalog.json"
 
+PREVIEW_MAX_SIRINA = 520
+PREVIEW_JPEG_KVALITET = 72
+
 
 def ocisti_ime(tekst, max_len=60):
     cisto = re.sub(r"[^a-zA-Z0-9_-]", "_", str(tekst or "").strip())
@@ -65,50 +81,63 @@ def ocisti_ime(tekst, max_len=60):
     return (cisto or "obrazac")[:max_len]
 
 
-def napravi_placeholder_preview(naslov, zaglavlje, naziv_fajla, max_sirina=1000):
+def tip_fajla_labela(ime_fajla):
+    ext = Path(ime_fajla or "").suffix.lower()
+    if ext == ".pdf":
+        return "📄 PDF"
+    if ext in {".doc", ".docx"}:
+        return "📝 Word"
+    if ext in {".xls", ".xlsx"}:
+        return "📊 Excel"
+    if ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        return "🖼️ Slika"
+    return f"📎 {ext.lstrip('.').upper() or 'Fajl'}"
+
+
+def napravi_placeholder_preview(naslov, zaglavlje, naziv_fajla, max_sirina=PREVIEW_MAX_SIRINA):
     visina = int(max_sirina * 0.72)
     img = Image.new("RGB", (max_sirina, visina), color=(248, 250, 252))
     draw = ImageDraw.Draw(img)
 
-    margina = 48
+    margina = 24
     draw.rectangle(
         [margina, margina, max_sirina - margina, visina - margina],
         outline=(203, 213, 225),
-        width=3,
+        width=2,
     )
     draw.rectangle(
-        [margina + 2, margina + 2, max_sirina - margina - 2, margina + 72],
+        [margina + 2, margina + 2, max_sirina - margina - 2, margina + 42],
         fill=(30, 58, 138),
     )
 
     ext = Path(naziv_fajla or "").suffix.upper().lstrip(".") or "DOKUMENT"
-    draw.text((margina + 24, margina + 22), f"OBRAZAC  •  {ext}", fill=(255, 255, 255))
-    draw.text((margina + 36, margina + 130), (zaglavlje or "").strip()[:80], fill=(71, 85, 105))
-    draw.text((margina + 36, margina + 175), (naslov or "").strip()[:80], fill=(15, 23, 42))
-    draw.text((margina + 36, visina - margina - 54), f"Fajl: {naziv_fajla}", fill=(100, 116, 139))
+    draw.text((margina + 14, margina + 13), f"OBRAZAC  •  {ext}", fill=(255, 255, 255))
+    draw.text((margina + 18, margina + 72), (zaglavlje or "").strip()[:55], fill=(71, 85, 105))
+    draw.text((margina + 18, margina + 100), (naslov or "").strip()[:55], fill=(15, 23, 42))
+    draw.text((margina + 18, visina - margina - 32), f"Fajl: {naziv_fajla}", fill=(100, 116, 139))
 
     out = io.BytesIO()
-    img.save(out, format="PNG", optimize=True)
+    img.save(out, format="JPEG", quality=PREVIEW_JPEG_KVALITET, optimize=True)
     return out.getvalue()
 
 
-def resize_slike_u_png_bytes(img_bytes, max_sirina=1000):
+def resize_slike_u_jpeg_bytes(img_bytes, max_sirina=PREVIEW_MAX_SIRINA, kvalitet=PREVIEW_JPEG_KVALITET):
     with Image.open(io.BytesIO(img_bytes)) as im:
         im = im.convert("RGB")
         if im.width > max_sirina:
             nova_visina = max(1, int(im.height * (max_sirina / im.width)))
             im = im.resize((max_sirina, nova_visina), Image.Resampling.LANCZOS)
         out = io.BytesIO()
-        im.save(out, format="PNG", optimize=True)
+        im.save(out, format="JPEG", quality=kvalitet, optimize=True)
         return out.getvalue()
 
 
-def generisi_automatski_preview_png(fajl_bytes, ime_fajla, naslov, zaglavlje, max_sirina=1000):
+def generisi_automatski_preview_jpeg(fajl_bytes, ime_fajla, naslov, zaglavlje, max_sirina=PREVIEW_MAX_SIRINA):
     ext = Path(ime_fajla or "").suffix.lower()
 
     if ext in {".png", ".jpg", ".jpeg", ".webp"}:
         try:
-            return resize_slike_u_png_bytes(fajl_bytes, max_sirina=max_sirina)
+            return resize_slike_u_jpeg_bytes(fajl_bytes, max_sirina=max_sirina)
         except Exception:
             pass
 
@@ -160,11 +189,27 @@ def generisi_automatski_preview_png(fajl_bytes, ime_fajla, naslov, zaglavlje, ma
                 )
                 renderovane = sorted(tmp_path.glob("strana*.png"))
                 if renderovane:
-                    return resize_slike_u_png_bytes(renderovane[0].read_bytes(), max_sirina=max_sirina)
+                    return resize_slike_u_jpeg_bytes(renderovane[0].read_bytes(), max_sirina=max_sirina)
             except Exception:
                 pass
 
     return napravi_placeholder_preview(naslov, zaglavlje, ime_fajla, max_sirina=max_sirina)
+
+
+def normalizuj_fajlove_obrasca(obr):
+    fajlovi = obr.get("fajlovi")
+    if isinstance(fajlovi, list) and fajlovi:
+        return [f for f in fajlovi if isinstance(f, dict) and f.get("link")]
+    if obr.get("fajl_link"):
+        return [
+            {
+                "naziv": obr.get("fajl_naziv") or "Dokument",
+                "drive_id": obr.get("fajl_drive_id"),
+                "link": obr.get("fajl_link"),
+                "ext": Path(obr.get("fajl_naziv") or "").suffix.lower(),
+            }
+        ]
+    return []
 
 
 def get_drive_service():
@@ -270,7 +315,7 @@ def ucitaj_obrasce(service, folder_id):
         slika_id = item.get("slika_drive_id")
         if (not lokalna_slika.name or not lokalna_slika.exists()) and service and slika_id:
             try:
-                ext = Path(item.get("slika_naziv", "preview.png")).suffix or ".png"
+                ext = Path(item.get("slika_naziv", "preview.jpg")).suffix or ".jpg"
                 ime_kes = f"{item.get('id', 'obr')}_preview{ext}"
                 lokalna_slika = CACHE_DIR / ime_kes
                 ucitaj_fajl_sa_drive_u_kes(service, slika_id, lokalna_slika)
@@ -341,6 +386,7 @@ if is_admin:
             else None
         )
         je_izmena = postojeci_obr is not None
+        postojeci_fajlovi = normalizuj_fajlove_obrasca(postojeci_obr) if je_izmena else []
 
         with st.form(f"forma_obrazac_{edit_id if je_izmena else 'novi'}", clear_on_submit=False):
             st.markdown(f"#### {'✏️ Izmena obrasca' if je_izmena else '📥 Novi obrazac'}")
@@ -355,19 +401,23 @@ if is_admin:
             )
 
             col_f, col_s = st.columns(2)
-            fajl_upload = col_f.file_uploader(
-                "Fajl (originalna veličina za pregled i štampu)" + ("" if je_izmena else "*"),
+            fajlovi_upload = col_f.file_uploader(
+                "Fajlovi (PDF, Word, Excel, slike — može više odjednom)" + ("" if je_izmena else "*"),
                 type=["pdf", "doc", "docx", "xls", "xlsx", "png", "jpg", "jpeg", "webp"],
+                accept_multiple_files=True,
             )
             slika_upload = col_s.file_uploader(
-                "Slika preview (opciono — ako nije izabrana, generiše se automatski)",
+                "Slika preview (opciono — automatski se smanjuje)",
                 type=["png", "jpg", "jpeg", "webp"],
             )
 
-            if je_izmena:
-                st.caption(
-                    f"Trenutni fajl: **{postojeci_obr.get('fajl_naziv') or '-'}**  |  "
-                    f"Trenutni preview: **{postojeci_obr.get('slika_naziv') or '-'}**"
+            zadrzi_postojece_fajlove = True
+            if je_izmena and postojeci_fajlovi:
+                nazivi_str = ", ".join(f.get("naziv", "fajl") for f in postojeci_fajlovi)
+                st.caption(f"Trenutni fajlovi: **{nazivi_str}**")
+                zadrzi_postojece_fajlove = st.checkbox(
+                    "Zadrži postojeće fajlove i dodaj nove (ako isključiš, stari se brišu)",
+                    value=True,
                 )
 
             b_sacuvaj, b_otkazi = st.columns(2)
@@ -382,8 +432,8 @@ if is_admin:
             if sacuvano:
                 if not naslov_val.strip() or not zaglavlje_val.strip():
                     st.error("Unesite naslov i zaglavlje.")
-                elif not je_izmena and fajl_upload is None:
-                    st.error("Potrebno je da priložite fajl obrasca.")
+                elif not je_izmena and not fajlovi_upload:
+                    st.error("Potrebno je da priložite barem jedan fajl obrasca.")
                 elif not drive_service or not obrasci_folder_id:
                     st.error("Nije moguće otpremiti na Google Drive (proverite GOOGLE_TOKEN_JSON).")
                 else:
@@ -404,35 +454,51 @@ if is_admin:
 
                             baza_ime = f"{ocisti_ime(zaglavlje_val)}_{ocisti_ime(naslov_val)}"
 
-                            if fajl_upload is not None:
-                                fajl_ext = Path(fajl_upload.name).suffix.lower() or ".pdf"
-                                fajl_drive_ime = f"{baza_ime}{fajl_ext}"
-                                fajl_bytes = fajl_upload.getvalue()
-                                if je_izmena and postojeci_obr.get("fajl_drive_id"):
-                                    obrisi_sa_drive_ako_postoji(drive_service, postojeci_obr.get("fajl_drive_id"))
-                                fajl_id, fajl_link = otpremi_fajl_na_drive(
-                                    drive_service,
-                                    obrasci_folder_id,
-                                    fajl_bytes,
-                                    fajl_drive_ime,
-                                    fajl_upload.type or "application/octet-stream",
-                                )
+                            if je_izmena and not zadrzi_postojece_fajlove:
+                                for pf in postojeci_fajlovi:
+                                    obrisi_sa_drive_ako_postoji(drive_service, pf.get("drive_id"))
+                                konacni_fajlovi = []
                             else:
-                                fajl_bytes = None
-                                fajl_drive_ime = postojeci_obr.get("fajl_naziv", "")
-                                fajl_id = postojeci_obr.get("fajl_drive_id")
-                                fajl_link = postojeci_obr.get("fajl_link", "")
+                                konacni_fajlovi = list(postojeci_fajlovi) if je_izmena else []
+
+                            prvi_novi_bytes = None
+                            prvi_novi_ime = None
+
+                            if fajlovi_upload:
+                                for idx_f, up_f in enumerate(fajlovi_upload, start=1):
+                                    f_ext = Path(up_f.name).suffix.lower() or ".pdf"
+                                    f_bytes = up_f.getvalue()
+                                    if prvi_novi_bytes is None:
+                                        prvi_novi_bytes = f_bytes
+                                        prvi_novi_ime = up_f.name
+
+                                    sufiks = f"_{idx_f}" if len(fajlovi_upload) > 1 or konacni_fajlovi else ""
+                                    f_drive_ime = f"{baza_ime}{sufiks}{f_ext}"
+                                    f_id, f_link = otpremi_fajl_na_drive(
+                                        drive_service,
+                                        obrasci_folder_id,
+                                        f_bytes,
+                                        f_drive_ime,
+                                        up_f.type or "application/octet-stream",
+                                    )
+                                    konacni_fajlovi.append(
+                                        {
+                                            "naziv": f_drive_ime,
+                                            "drive_id": f_id,
+                                            "link": f_link,
+                                            "ext": f_ext,
+                                        }
+                                    )
 
                             preview_bytes = None
                             if slika_upload is not None:
-                                preview_bytes = resize_slike_u_png_bytes(slika_upload.getvalue(), max_sirina=1000)
-                            elif fajl_bytes is not None:
-                                preview_bytes = generisi_automatski_preview_png(
-                                    fajl_bytes=fajl_bytes,
-                                    ime_fajla=fajl_upload.name if fajl_upload else fajl_drive_ime,
+                                preview_bytes = resize_slike_u_jpeg_bytes(slika_upload.getvalue())
+                            elif prvi_novi_bytes is not None and (not je_izmena or not postojeci_obr.get("slika_drive_id")):
+                                preview_bytes = generisi_automatski_preview_jpeg(
+                                    fajl_bytes=prvi_novi_bytes,
+                                    ime_fajla=prvi_novi_ime,
                                     naslov=naslov_val.strip(),
                                     zaglavlje=zaglavlje_val.strip(),
-                                    max_sirina=1000,
                                 )
 
                             kes_slika_ime = postojeci_obr.get("lokalna_slika") if je_izmena else ""
@@ -443,16 +509,18 @@ if is_admin:
                             if preview_bytes is not None:
                                 if je_izmena and postojeci_obr.get("slika_drive_id"):
                                     obrisi_sa_drive_ako_postoji(drive_service, postojeci_obr.get("slika_drive_id"))
-                                slika_drive_ime = f"{baza_ime}_preview.png"
+                                slika_drive_ime = f"{baza_ime}_preview.jpg"
                                 slika_id, slika_link = otpremi_fajl_na_drive(
                                     drive_service,
                                     obrasci_folder_id,
                                     preview_bytes,
                                     slika_drive_ime,
-                                    "image/png",
+                                    "image/jpeg",
                                 )
-                                kes_slika_ime = f"{stavka_id}_preview.png"
+                                kes_slika_ime = f"{stavka_id}_preview.jpg"
                                 (CACHE_DIR / kes_slika_ime).write_bytes(preview_bytes)
+
+                            prvi_f = konacni_fajlovi[0] if konacni_fajlovi else {}
 
                             nova_stavka = {
                                 "id": stavka_id,
@@ -462,9 +530,10 @@ if is_admin:
                                 "slika_drive_id": slika_id,
                                 "slika_link": slika_link,
                                 "lokalna_slika": kes_slika_ime,
-                                "fajl_naziv": fajl_drive_ime,
-                                "fajl_drive_id": fajl_id,
-                                "fajl_link": fajl_link,
+                                "fajlovi": konacni_fajlovi,
+                                "fajl_naziv": prvi_f.get("naziv", ""),
+                                "fajl_drive_id": prvi_f.get("drive_id"),
+                                "fajl_link": prvi_f.get("link", ""),
                             }
 
                             if je_izmena:
@@ -488,12 +557,13 @@ st.markdown("---")
 if not obrasci:
     st.info("Trenutno nema dodatih obrazaca.")
 else:
-    KOLONE_PO_REDU = 6
+    KOLONE_PO_REDU = 4
     for i in range(0, len(obrasci), KOLONE_PO_REDU):
         red = obrasci[i : i + KOLONE_PO_REDU]
         cols = st.columns(KOLONE_PO_REDU)
         for idx, obr in enumerate(red):
             obr_id = obr.get("id")
+            fajlovi_lista = normalizuj_fajlove_obrasca(obr)
             with cols[idx]:
                 with st.container(border=True):
                     st.markdown(
@@ -510,15 +580,22 @@ else:
                         st.caption("Nema preview slike")
 
                     zaglavlje_tekst = (obr.get("zaglavlje") or "").strip()
-                    link_za_pregled = obr.get("fajl_link") or obr.get("slika_link") or ""
-                    if link_za_pregled:
-                        natpis_dugmeta = f"👁️ {zaglavlje_tekst}" if zaglavlje_tekst else "👁️ Preuzmi"
-                        st.link_button(
-                            natpis_dugmeta,
-                            link_za_pregled,
-                            help="Otvori obrazac u punoj veličini za pregled i štampu",
-                            use_container_width=True,
-                        )
+                    natpis_dugmeta = f"👁️ {zaglavlje_tekst}" if zaglavlje_tekst else "👁️ Pregled"
+
+                    if fajlovi_lista:
+                        with st.popover(natpis_dugmeta, use_container_width=True):
+                            st.caption("Izaberi format / fajl:")
+                            for f_item in fajlovi_lista:
+                                labela = f"{tip_fajla_labela(f_item.get('naziv'))} — {f_item.get('naziv', 'fajl')}"
+                                st.link_button(
+                                    labela,
+                                    f_item["link"],
+                                    use_container_width=True,
+                                )
+                            if obr.get("slika_link"):
+                                st.link_button("🔗 Preview slika", obr["slika_link"], use_container_width=True)
+                    elif obr.get("slika_link"):
+                        st.link_button(natpis_dugmeta, obr["slika_link"], use_container_width=True)
                     else:
                         st.caption(zaglavlje_tekst or "Nema fajla")
 
@@ -539,7 +616,8 @@ else:
                             use_container_width=True,
                         ):
                             obrisi_sa_drive_ako_postoji(drive_service, obr.get("slika_drive_id"))
-                            obrisi_sa_drive_ako_postoji(drive_service, obr.get("fajl_drive_id"))
+                            for f_item in fajlovi_lista:
+                                obrisi_sa_drive_ako_postoji(drive_service, f_item.get("drive_id"))
                             if putanja_slike.exists():
                                 putanja_slike.unlink()
                             novi_spisak = [x for x in obrasci if str(x.get("id")) != str(obr_id)]
