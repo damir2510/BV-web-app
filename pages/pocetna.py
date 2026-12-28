@@ -87,7 +87,6 @@ if nivo >= NIVO_SARADNIK:
     moduli.append(("📋\n\n**PROCEDURE**\n\nRadne i poslovne procedure", None, "Stranica 'Procedure' je u pripremi."))
     moduli.append(("📖\n\n**UPUTSTVA**\n\nTehnička i radna uputstva", "pages/uputstva.py", None))
     moduli.append(("🗂️\n\n**OBRASCI**\n\nZvanični formulari i zapisi", "pages/obrasci.py", None))
-    moduli.append(("🏢\n\n**BAZA KLIJENATA**\n\nPregled, mesta i filijale", "pages/klijenti.py", None))
 else:
     st.info("👁️ Prijavljeni ste kao **Gost**. Trenutno nemate pristup poslovnim modulima — u levom meniju možete urediti svoj profil.")
 
@@ -112,8 +111,8 @@ if is_admin:
         if st.button("🔍\n\n**INTERNE PROVERE**\n\nKontrola i zapisnici provera", use_container_width=True):
             st.info("Stranica 'Interne provere' je u pripremi.")
     with ca2:
-        if st.button("🆕\n\n**NOVI NALOG**\n\nKreiranje novog naloga / klijenta", use_container_width=True):
-            st.info("Stranica 'Novi nalog' je u pripremi.")
+        if st.button("🏢\n\n**BAZA KLIJENATA**\n\nPregled, mesta i filijale", use_container_width=True):
+            st.switch_page("pages/klijenti.py")
     st.markdown("<div style='margin-top: 10px;'></div>", unsafe_allow_html=True)
     if st.button("🌾\n\n **Dodaj izmeni kulture** \n\nKulture, kategorije i vidljivost u nalozima", use_container_width=True):
         st.switch_page("pages/kulture.py")
