@@ -1,196 +1,119 @@
-import io
-import json
-import os
-import re
-import shutil
-import subprocess
-import tempfile
-from pathlib import Path
-
-from PIL import Image, ImageDraw
+from datetime import datetime
+import hashlib
 import streamlit as st
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseDownload, MediaIoBaseUpload
+from db_utils import execute_db, run_query
 
-from pristup import NIVO_ADMIN_NAJVISI, NIVO_SARADNIK, proveri_pristup
+st.set_page_config(page_title="BV Evidencija", layout="wide", page_icon="🏢")
 
-st.set_page_config(page_title="Obrasci - BV Sistem", layout="wide")
-
-st.markdown(
-    """
-    <style>
-        [data-testid="stSidebarNav"] ul { display: none; }
-        .obrazac-naslov {
-            font-weight: 700;
-            font-size: 0.85rem;
-            line-height: 1.25;
-            text-align: center;
-            margin-bottom: 0.35rem;
-            word-break: break-word;
-        }
-        div[data-testid="stVerticalBlockBorderWrapper"] a[data-testid="stBaseLinkButton-secondary"],
-        div[data-testid="stVerticalBlockBorderWrapper"] button[data-testid="stBaseButton-secondary"] {
-            font-size: 0.78rem !important;
-            padding: 0.25rem 0.35rem !important;
-            min-height: 2rem !important;
-}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-nivo = proveri_pristup(NIVO_SARADNIK)
-is_admin = nivo >= NIVO_ADMIN_NAJVISI
-ime_korisnika = st.session_state.get("ime_korisnika", "Korisnik")
-
-st.sidebar.markdown(f"👤 Prijavljeni: **{ime_korisnika}**")
-if st.sidebar.button("🏠 Početna strana", use_container_width=True):
-    st.switch_page("pages/pocetna.py")
-
-GLAVNI_DRIVE_FOLDER_ID = os.getenv("GLAVNI_DRIVE_FOLDER_ID", "13NlAHUkiZDB3Lm-1W9TOiU6WqZ3pib9P")
-OBRASCI_DRIVE_FOLDER_NAME = "Obrasci"
-SCOPES = ["https://www." + "googleapis." + "com/auth/drive"]
-
-CACHE_DIR = Path("obrasci_cache")
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
-META_FILE = CACHE_DIR / "obrasci_katalog.json"
-META_DRIVE_NAME = "obrasci_katalog.json"
+if "ulogovan" not in st.session_state:
+    st.session_state["ulogovan"] = False
 
 
-def ocisti_ime(tekst, max_len=60):
-    cisto = re.sub(r"[^a-zA-Z0-9_-]", "_", str(tekst or "").strip())
-    cisto = re.sub(r"_+", "_", cisto).strip("_")
-    return (cisto or "obrazac")[:max_len]
+def napravi_token(korisnik, lozinka):
+    return hashlib.sha256(f"bv_tajna_{korisnik}_{lozinka}".encode()).hexdigest()[:24]
 
 
-def napravi_placeholder_preview(naslov, zaglavlje, naziv_fajla, max_sirina=1000):
-    visina = int(max_sirina * 0.72)
-    img = Image.new("RGB", (max_sirina, visina), color=(248, 250, 252))
-    draw = ImageDraw.Draw(img)
-
-    margina = 48
-    draw.rectangle(
-        [margina, margina, max_sirina - margina, visina - margina],
-        outline=(203, 213, 225),
-        width=3,
+# Automatska provera trajne prijave ako tab dugo stoji otvoren ili se osveži stranica
+if not st.session_state["ulogovan"] and "sesija" in st.query_params:
+    sacuvani_token = st.query_params["sesija"]
+    svi_korisnici = run_query(
+        "SELECT id, korisnicko_ime, lozinka, ime_prezime, is_premium FROM zaposleni WHERE aktivan = 1"
     )
-    draw.rectangle(
-        [margina + 2, margina + 2, max_sirina - margina - 2, margina + 72],
-        fill=(30, 58, 138),
+    if not svi_korisnici.empty:
+        for _, row in svi_korisnici.iterrows():
+            if napravi_token(row["korisnicko_ime"], row["lozinka"]) == sacuvani_token:
+                st.session_state["ulogovan"] = True
+                st.session_state["user_id"] = int(row["id"])
+                st.session_state["is_premium"] = int(row["is_premium"])
+                st.session_state["ime_korisnika"] = row["ime_prezime"]
+                break
+
+p_pocetna = st.Page("pages/pocetna.py", title="Početna", icon="🏠", default=True)
+p_oprema = st.Page("pages/oprema.py", title="Oprema", icon="⚙️")
+p_mapa = st.Page("pages/mapa_opreme.py", title="Mapa", icon="🗺️")
+p_brojevi = st.Page("pages/brojevi_posla.py", title="Brojevi posla", icon="🔢")
+p_standardi = st.Page("pages/standardi.py", title="Standardi", icon="📜")
+p_uputstva = st.Page("pages/uputstva.py", title="Uputstva", icon="📖")
+p_profil = st.Page("pages/profil.py", title="Moj profil", icon="👤")
+p_kulture = st.Page("pages/kulture.py", title="Dodaj izmeni kulture", icon="🌾")
+p_obrasci = st.Page("pages/obrasci.py", title="Obrasci", icon="🗂️")
+p_klijenti = st.Page("pages/klijenti.py", title="Baza klijenata", icon="🏢")
+
+
+def izvrsi_prijava():
+    u = st.session_state.korisnik_input
+    p = st.session_state.lozinka_input
+    res = run_query(
+        "SELECT id, ime_prezime, is_premium FROM zaposleni WHERE korisnicko_ime = %s AND lozinka = %s AND aktivan = 1",
+        (u, p),
     )
+    if not res.empty:
+        st.session_state["ulogovan"] = True
+        korisnik_red = next(iter(res.to_dict(orient="records")))
+        korisnik_id = int(korisnik_red["id"])
+        st.session_state["user_id"] = korisnik_id
+        st.session_state["is_premium"] = int(korisnik_red["is_premium"])
+        st.session_state["ime_korisnika"] = korisnik_red["ime_prezime"]
+        st.query_params["sesija"] = napravi_token(u, p)
 
-    ext = Path(naziv_fajla or "").suffix.upper().lstrip(".") or "DOKUMENT"
-    draw.text((margina + 24, margina + 22), f"OBRAZAC  •  {ext}", fill=(255, 255, 255))
-    draw.text((margina + 36, margina + 130), (zaglavlje or "").strip()[:80], fill=(71, 85, 105))
-    draw.text((margina + 36, margina + 175), (naslov or "").strip()[:80], fill=(15, 23, 42))
-    draw.text((margina + 36, visina - margina - 54), f"Fajl: {naziv_fajla}", fill=(100, 116, 139))
-
-    out = io.BytesIO()
-    img.save(out, format="PNG", optimize=True)
-    return out.getvalue()
-
-
-def resize_slike_u_png_bytes(img_bytes, max_sirina=1000):
-    with Image.open(io.BytesIO(img_bytes)) as im:
-        im = im.convert("RGB")
-        if im.width > max_sirina:
-            nova_visina = max(1, int(im.height * (max_sirina / im.width)))
-            im = im.resize((max_sirina, nova_visina), Image.Resampling.LANCZOS)
-        out = io.BytesIO()
-        im.save(out, format="PNG", optimize=True)
-        return out.getvalue()
+        trenutno_vreme = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        execute_db(
+            "UPDATE zaposleni SET zadnji_put_na_web = %s WHERE id = %s",
+            (trenutno_vreme, korisnik_id),
+        )
+    else:
+        st.error("❌ Pogrešno korisničko ime, lozinka ili je nalog neaktivan!")
 
 
-def generisi_automatski_preview_png(fajl_bytes, ime_fajla, naslov, zaglavlje, max_sirina=1000):
-    ext = Path(ime_fajla or "").suffix.lower()
-
-    if ext in {".png", ".jpg", ".jpeg", ".webp"}:
-        try:
-            return resize_slike_u_png_bytes(fajl_bytes, max_sirina=max_sirina)
-        except Exception:
-            pass
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp_path = Path(tmpdir)
-        ulaz_fajl = tmp_path / (ime_fajla or "dokument.pdf")
-        ulaz_fajl.write_bytes(fajl_bytes)
-
-        pdf_za_render = None
-        if ext == ".pdf":
-            pdf_za_render = ulaz_fajl
-        elif ext in {".doc", ".docx", ".xls", ".xlsx"} and shutil.which("soffice"):
-            try:
-                subprocess.run(
-                    ["soffice", "--headless", "--convert-to", "pdf", str(ulaz_fajl), "--outdir", str(tmp_path)],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                )
-                kandidat_pdf = ulaz_fajl.with_suffix(".pdf")
-                if kandidat_pdf.exists():
-                    pdf_za_render = kandidat_pdf
-            except Exception:
-                pdf_za_render = None
-
-        if pdf_za_render and pdf_za_render.exists() and shutil.which("pdftoppm"):
-            prefiks_slike = tmp_path / "strana"
-            try:
-                subprocess.run(
-                    [
-                        "pdftoppm",
-                        "-png",
-                        "-f",
-                        "1",
-                        "-l",
-                        "1",
-                        "-scale-to-x",
-                        str(max_sirina),
-                        "-scale-to-y",
-                        "-1",
-                        str(pdf_za_render),
-                        str(prefiks_slike),
-                    ],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                )
-                renderovane = sorted(tmp_path.glob("strana*.png"))
-                if renderovane:
-                    return resize_slike_u_png_bytes(renderovane[0].read_bytes(), max_sirina=max_sirina)
-            except Exception:
-                pass
-
-    return napravi_placeholder_preview(naslov, zaglavlje, ime_fajla, max_sirina=max_sirina)
-
-
-def get_drive_service():
-    token_json_str = os.getenv("GOOGLE_TOKEN_JSON", "").strip()
-    if not token_json_str:
-        return None
-    info = json.loads(token_json_str)
-    creds = Credentials.from_authorized_user_info(info, SCOPES)
-    if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    return build("drive", "v3", credentials=creds)
-
-
-def get_or_create_obrasci_folder(service):
-    query = (
-        f"name = '{OBRASCI_DRIVE_FOLDER_NAME}' and '{GLAVNI_DRIVE_FOLDER_ID}' in parents "
-        f"and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+if not st.session_state["ulogovan"]:
+    st.markdown("<style>[data-testid='stSidebar'] {display:none;}</style>", unsafe_allow_html=True)
+    st.title("👋 BV Web App")
+    st.write("Unesite podatke za pristup sistemu evidencije.")
+    st.markdown("---")
+    col1, col2, col3 = st.columns([1.8, 2.4, 1.8])
+    with col2:
+        st.markdown(
+            """
+            <style>
+                div[data-testid="stTextInput"] > div > div {
+                    min-height: 2.3rem !important;
+                    height: 2.3rem !important;
+                }
+                div[data-testid="stTextInput"] input {
+                    padding-top: 0.25rem !important;
+                    padding-bottom: 0.25rem !important;
+                    font-size: 0.9rem !important;
+                }
+                div[data-testid="stTextInput"] {
+                    margin-bottom: 0.4rem !important;
+                }
+                button[kind="primary"] {
+                    min-height: 2.4rem !important;
+                    height: 2.4rem !important;
+                    padding-top: 0.25rem !important;
+                    padding-bottom: 0.25rem !important;
+                }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.text_input("Korisničko ime:", key="korisnik_input")
+        st.text_input("Lozinka:", type="password", key="lozinka_input", on_change=izvrsi_prijava)
+        if st.button("🚀 PRIJAVI SE", use_container_width=True, type="primary"):
+            izvrsi_prijava()
+else:
+    pg = st.navigation(
+        [
+            p_pocetna,
+            p_oprema,
+            p_mapa,
+            p_brojevi,
+            p_standardi,
+            p_uputstva,
+            p_kulture,
+            p_profil,
+            p_obrasci,
+            p_klijenti,
+        ]
     )
-    res = service.files().list(q=query, fields="files(id, webViewLink)").execute().get("files", [])
-    if res:
-        prvi = next(iter(res))
-        return prvi.get("id"), prvi.get("webViewLink")
-
-    meta = {
-        "name": OBRASCI_DRIVE_FOLDER_NAME,
-        "mimeType": "application/vnd.google-apps.folder",
-        "parents": [GLAVNI_DRIVE_FOLDER_ID],
-    }
-    folder =
+    pg.run()
