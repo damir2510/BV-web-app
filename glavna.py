@@ -2,6 +2,7 @@ from datetime import datetime
 import hashlib
 import streamlit as st
 from db_utils import execute_db, run_query
+from pristup import NIVO_ADMIN_NAJVISI, proveri_pristup
 
 st.set_page_config(page_title="BV Evidencija", layout="wide", page_icon="🏢")
 
@@ -102,18 +103,22 @@ if not st.session_state["ulogovan"]:
         if st.button("🚀 PRIJAVI SE", use_container_width=True, type="primary"):
             izvrsi_prijava()
 else:
-    pg = st.navigation(
-        [
-            p_pocetna,
-            p_oprema,
-            p_mapa,
-            p_brojevi,
-            p_standardi,
-            p_uputstva,
-            p_kulture,
-            p_profil,
-            p_obrasci,
-            p_klijenti,
-        ]
-    )
+    nivo = proveri_pristup(NIVO_ADMIN_NAJVISI)
+    is_admin = nivo >= NIVO_ADMIN_NAJVISI
+
+    stranice = [
+        p_pocetna,
+        p_oprema,
+        p_mapa,
+        p_brojevi,
+        p_standardi,
+        p_uputstva,
+        p_kulture,
+        p_profil,
+        p_obrasci,
+    ]
+    if is_admin:
+        stranice.append(p_klijenti)
+
+    pg = st.navigation(stranice)
     pg.run()
