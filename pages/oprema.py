@@ -32,31 +32,73 @@ st.markdown("""
         .stAlert { padding: 0.5rem; margin-bottom: 0.5rem; }
         [data-testid="stSidebarNav"] ul { display: none; }
 
+        .karton-red {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 6px 0 8px 0;
+        }
+        .karton-polje {
+            border-radius: 8px;
+            padding: 5px 9px;
+            min-width: 118px;
+            flex: 1 1 118px;
+        }
+        .karton-polje-info {
+            background: #162436;
+            border: 1px solid #284463;
+        }
+        .karton-polje-info .karton-val { color: #7cc4fa; }
+        .karton-polje-ok {
+            background: #122b22;
+            border: 1px solid #1f5440;
+        }
+        .karton-polje-ok .karton-val { color: #6ee7b7; }
+        .karton-lbl {
+            font-size: 0.7rem;
+            color: #cbd5e1;
+            line-height: 1.1;
+            white-space: nowrap;
+        }
+        .karton-val {
+            font-size: 0.86rem;
+            font-weight: 600;
+            line-height: 1.22;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
         @media (max-width: 768px) {
             .block-container {
-                padding-top: 0.9rem !important;
-                padding-left: 0.65rem !important;
-                padding-right: 0.65rem !important;
+                padding-top: 0.85rem !important;
+                padding-left: 0.6rem !important;
+                padding-right: 0.6rem !important;
                 padding-bottom: 3rem !important;
             }
-            h1 { font-size: 1.55rem !important; margin-bottom: 0.4rem !important; }
-            h2, h3 { font-size: 1.15rem !important; }
+            h1 { font-size: 1.5rem !important; margin-bottom: 0.35rem !important; }
+            h3 { font-size: 1.05rem !important; }
+            .karton-polje {
+                min-width: 46%;
+                flex: 1 1 46%;
+                padding: 5px 8px;
+            }
             div[data-testid="stVerticalBlockBorderWrapper"] {
-                padding: 0.55rem !important;
-                margin-bottom: 0.55rem !important;
+                padding: 0.5rem !important;
+                margin-bottom: 0.5rem !important;
             }
             button[kind="secondary"], button[kind="primary"], a[data-testid="stBaseLinkButton-secondary"] {
-                min-height: 42px !important;
-                font-size: 0.9rem !important;
+                min-height: 40px !important;
+                font-size: 0.88rem !important;
             }
             .stTabs [data-baseweb="tab-list"] {
-                gap: 0.25rem;
+                gap: 0.2rem;
                 flex-wrap: nowrap;
                 overflow-x: auto;
             }
             .stTabs [data-baseweb="tab"] {
-                padding: 0.4rem 0.65rem !important;
-                font-size: 0.82rem !important;
+                padding: 0.38rem 0.6rem !important;
+                font-size: 0.8rem !important;
                 white-space: nowrap;
             }
         }
@@ -82,6 +124,24 @@ def normalizuj_ime(tekst):
     for k, v in zamene.items():
         s = s.replace(k, v)
     return re.sub(r"\s+", " ", s)
+
+
+def _kartica_polje(labela, vrednost, tema="info"):
+    klasa = "karton-polje-info" if tema == "info" else "karton-polje-ok"
+    val_txt = str(vrednost).strip() if vrednost not in (None, "", "None", "nan") else "-"
+    val_esc = (
+        val_txt.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+    lbl_esc = labela.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return (
+        f"<div class='karton-polje {klasa}' title='{val_esc}'>"
+        f"<div class='karton-lbl'>{lbl_esc}</div>"
+        f"<div class='karton-val'>{val_esc}</div>"
+        f"</div>"
+    )
 
 
 def get_drive_service():
@@ -854,18 +914,28 @@ try:
         res = run_query("SELECT * FROM oprema WHERE inventarni_broj = %s", (izabrani_broj,))
         if not res.empty:
             ins = next(iter(res.to_dict(orient='records')))
-            hdr_c1, hdr_c2 = st.columns([5, 1.2])
-            hdr_c1.subheader(f"📑 Matični karton: {ins.get('naziv_proizvodjac')} - {izabrani_broj}")
+            hdr_c1, hdr_c2 = st.columns([6, 1.1])
+            hdr_c1.markdown(
+                f"<h3 style='margin:0;padding-top:4px;'>📑 Matični karton: {ins.get('naziv_proizvodjac')} - {izabrani_broj}</h3>",
+                unsafe_allow_html=True,
+            )
             if hdr_c2.button("✖ Zatvori", key="zatvori_karton_btn", width="stretch"):
                 st.session_state["oprema_izabrani_inv"] = ""
                 st.rerun()
 
-            c1, c2, c3, c4, c5 = st.columns(5)
-            c1.info(f"**Proizvođač:**\n\n{ins.get('proizvodjac', '-')}")
-            c2.info(f"**Model:**\n\n{ins.get('naziv_proizvodjac', '-')}")
-            c3.info(f"**Godina pr.:**\n\n{ins.get('godina_proizvodnje', '-')}")
-            c4.info(f"**U upotrebi od:**\n\n{ins.get('upotreba_od', '-')}")
-            c5.info(f"**Period provere:**\n\n{ins.get('period_provere', '1')} god.")
+            osnovna_polja = [
+                ("Proizvođač", ins.get("proizvodjac")),
+                ("Model", ins.get("naziv_proizvodjac")),
+                ("Godina pr.", ins.get("godina_proizvodnje")),
+                ("U upotrebi od", ins.get("upotreba_od")),
+                ("Period provere", f"{ins.get('period_provere', '1')} god."),
+            ]
+            st.markdown(
+                "<div class='karton-red'>"
+                + "".join(_kartica_polje(l, v, "info") for l, v in osnovna_polja)
+                + "</div>",
+                unsafe_allow_html=True,
+            )
 
             tech_cols = [
                 ("Opseg merenja", "opseg_merenja"),
@@ -875,11 +945,18 @@ try:
                 ("Radna temp.", "radna_temperatura"),
                 ("Rel. vlažnost", "rel_vlaznost"),
             ]
-            aktivni_tech = [(n, k) for n, k in tech_cols if ins.get(k) and str(ins.get(k)).strip() not in ['None', '', 'nan']]
+            aktivni_tech = [
+                (naslov, ins.get(kljuc))
+                for naslov, kljuc in tech_cols
+                if ins.get(kljuc) and str(ins.get(kljuc)).strip() not in ['None', '', 'nan']
+            ]
             if aktivni_tech:
-                cols_tech = st.columns(len(aktivni_tech))
-                for i, (naslov, kljuc) in enumerate(aktivni_tech):
-                    cols_tech[i].success(f"**{naslov}:**\n\n{ins.get(kljuc)}")
+                st.markdown(
+                    "<div class='karton-red'>"
+                    + "".join(_kartica_polje(l, v, "ok") for l, v in aktivni_tech)
+                    + "</div>",
+                    unsafe_allow_html=True,
+                )
 
             kljuc_karton = f"prikazi_karton_{izabrani_broj}"
             if kljuc_karton not in st.session_state:
